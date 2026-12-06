@@ -21,7 +21,7 @@ DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fou
                 alpha_L=1e-8,                 # 1/s^2 (10 Eotvos): scale of the Laplacian residual
                 lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
                 n_colloc=2048, resample_every=200, val_every=100, patience=12,
-                dtype="float32", seed=0)
+                dtype="float32", seed=0, min_steps=3000)
 
 
 @dataclass
@@ -130,7 +130,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 res.state = copy.deepcopy({k: t.detach().cpu() for k, t in model.state_dict().items()})
             else:
                 bad += 1
-                if bad >= c["patience"]:
+                if bad >= c["patience"] and step >= c["min_steps"]:
                     res.stopped_early = True
                     break
     res.wall_s = time.time() - t0
