@@ -83,7 +83,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     use_phys = c["w_L"] > 0
     h_lo = region["h_lo"]
     res = TrainResult(state={}, cfg=c)
-    best, bad, colloc = float("inf"), 0, None
+    best, bad, colloc, tr_sub = float("inf"), 0, None, None
     if device != "cpu" and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
@@ -121,8 +121,13 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         opt.step(); sched.step()
         if step % c["val_every"] == 0 or step == c["steps"]:
             v = _misfit(model, va, scale)
+            if tr_sub is None:
+                _g = torch.Generator().manual_seed(0)
+                _i = torch.randperm(n_tr, generator=_g)[:20000].to(device)
+                tr_sub = {k: t[_i] for k, t in tr.items()}
+            v_tr = _misfit(model, tr_sub, scale)
             res.history.append(dict(step=step, loss=float(loss.detach()), loss_g=float(loss_g.detach()),
-                                    loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, lr=sched.get_last_lr()[0]))
+                                    loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, train_misfit=v_tr, lr=sched.get_last_lr()[0]))
             if log and (step % (c["val_every"] * 10) == 0):
                 log(f"step {step}: loss {float(loss.detach()):.4f}  val {v:.4f}")
             if v < best:
