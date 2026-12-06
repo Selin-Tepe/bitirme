@@ -91,7 +91,7 @@ def main():
         return
     wb = openpyxl.load_workbook(RAW / "GSVS17_FieldData.xlsx", read_only=True, data_only=True)
     for ws in wb.worksheets:
-        print(f"--- sheet '{ws.title}' dims={ws.dimensions}")
+        print(f"--- sheet '{ws.title}' rows={ws.max_row} cols={ws.max_column}")
         for i, row in enumerate(ws.iter_rows(values_only=True)):
             if i >= 8:
                 break
