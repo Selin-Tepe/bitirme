@@ -34,7 +34,7 @@ def main():
     ap.add_argument("--raw", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
     ap.add_argument("--out", default=str(ROOT / "outputs"))
-    ap.add_argument("--region", default=str(ROOT / "configs" / "region" / "colorado.yaml"))
+    ap.add_argument("--region", default="colorado")
     a = ap.parse_args()
     rc = load_region(a.region)
     gs = read_gsvs17(Path(a.raw) / rc["raw_files"]["gsvs17"])

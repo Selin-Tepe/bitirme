@@ -3,6 +3,7 @@
 Input is physical ECEF [m]. A fixed, non-learned affine map to roughly [-1, 1] is the first
 layer. Output is the residual disturbing potential in physical units [m^2 s^-2] (output_scale).
 """
+import copy
 import math
 
 import torch
@@ -38,10 +39,16 @@ class PotentialNet(nn.Module):
             if isinstance(m, nn.Linear):
                 nn.init.xavier_uniform_(m.weight)
                 nn.init.zeros_(m.bias)
+        # T = 0 at the start without shrinking the weights: subtract a frozen copy of the initial network.
+        # (A random initial T has smooth, decimetre-to-metre height-anomaly components that gravity data,
+        # which only constrain gradients of T, never remove.)
+        self.net0 = copy.deepcopy(self.net)
+        for q in self.net0.parameters():
+            q.requires_grad_(False)
 
     def forward(self, xyz):
         u = (xyz - self.centre) / self.span
         if self.B is not None:
             p = 2.0 * math.pi * (u @ self.B)
             u = torch.cat([torch.sin(p), torch.cos(p)], dim=1)
-        return self.output_scale * self.net(u)
+        return self.output_scale * (self.net(u) - self.net0(u))
