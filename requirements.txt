@@ -1,10 +1,11 @@
 numpy>=1.26
 scipy>=1.11
 pandas>=2.1
+pyarrow>=15
 matplotlib>=3.8
 openpyxl>=3.1
 pyyaml>=6.0
-# pyshtools is not required (REFB synthesis is implemented in-repo)
 requests>=2.31
 pytest>=8.0
 # torch is installed separately (CUDA / MPS / CPU build): https://pytorch.org/get-started/locally/
+# pyshtools is NOT required: REFB synthesis is implemented in-repo (numpy).

@@ -56,3 +56,11 @@ def test_parse_angle():
 def test_preamble_not_parsed_as_data(tmp_path):
     p = tmp_path / "t.isg"; p.write_text(isg_text(True), encoding="utf-8")
     assert read_isg(p).values.shape == (2, 3)
+
+
+def test_sample_accepts_either_longitude_convention(tmp_path):
+    from pinngeoid.isg import IsgGrid
+    g = IsgGrid(lat=np.array([35.0, 36.0]), lon=np.array([-110.0, -109.0]),
+                values=np.array([[0.0, 1.0], [0.0, 1.0]]), header={})
+    assert abs(g.sample([35.5], [-109.5])[0] - 0.5) < 1e-12
+    assert abs(g.sample([35.5], [250.5])[0] - 0.5) < 1e-12      # same point written as 0..360

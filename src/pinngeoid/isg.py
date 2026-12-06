@@ -31,6 +31,8 @@ class IsgGrid:
         lon = np.asarray(lon, float)
         if self.lon.min() >= 0:           # grid in 0..360
             lon = np.mod(lon, 360.0)
+        else:                             # grid in -180..180
+            lon = (lon + 180.0) % 360.0 - 180.0
         return f(np.column_stack([np.asarray(lat, float), lon]))
 
 

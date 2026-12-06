@@ -24,8 +24,11 @@ Kaynaklar `configs/data_sources.yaml` içinde (NGS ve ISG açık erişim sayfala
 ## Durum
 - [x] ISG ızgara okuyucu + bilineer örnekleme (`src/pinngeoid/isg.py`)
 - [x] Doğrulama metrikleri: ortalaması çıkarılmış STD, baz uzunluğuna göre eğim RMS (`metrics.py`)
-- [ ] Gravite / GPS-nivelman / GSVS17 okuyucuları (dosya biçimleri indirilince doğrulanacak)
-- [ ] REFB küresel harmonik sentezi ve artık Δg / δg
+- [x] Sabitler (`conventions.py`), ECEF dönüşümleri (`coords.py`), gravite ve GPS/nivelman okuyucuları (`io/`)
+- [x] Fizik: Laplace ve temel denklem (`physics.py`), MLP / Fourier ağı (`models/mlp.py`), nokta kütle testleri
+- [x] `Predictor` arayüzü, `GridPredictor`, `evaluate.py`, `results.parquet`
+- [ ] GSVS17 okuyucusu (xlsx düzeni `inspect_data.py` ile görülecek)
+- [ ] REFB küresel harmonik sentezi (`ggm.py`) ve artık Δg / δg (`residuals.py`)
 - [ ] RTM (12 Aralık kesme kuralı: çalışmazsa RTM'siz devam)
 - [ ] Klasik modellerin GSVS17 tablosu
 - [ ] PINN / DDN eğitimi
