@@ -1,0 +1,10 @@
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+outputs/*
+!outputs/.gitkeep
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.DS_Store
