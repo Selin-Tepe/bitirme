@@ -19,6 +19,7 @@ from pinngeoid import conventions as C                      # noqa: E402
 from pinngeoid.ggm import read_gfc                          # noqa: E402
 from pinngeoid.io.dem import coarsen_max, read_dem          # noqa: E402
 from pinngeoid.io.gravity import read_gravd, read_terrestrial   # noqa: E402
+from pinngeoid.qc import local_outliers                      # noqa: E402
 from pinngeoid.pipeline import load_region                  # noqa: E402
 from pinngeoid.residuals import RefbField, airborne_residual, terrestrial_residual   # noqa: E402
 
@@ -71,6 +72,11 @@ def main():
                           h_ell=air["h_ell"].to_numpy(), res_mgal=r_a))], ignore_index=True)
     obs["res"] = obs["res_mgal"] * C.MGAL                      # m/s^2
     obs["rtm"] = "none"
+    obs["outlier"] = False
+    for k in obs["kind"].unique():                             # robust spike flags, gravity data only
+        m = (obs["kind"] == k).to_numpy()
+        obs.loc[m, "outlier"] = local_outliers(obs.loc[m, "lat"], obs.loc[m, "lon"], obs.loc[m, "res_mgal"])
+        print(f"      {k:12s} flagged {int(obs.loc[m, 'outlier'].sum())} of {int(m.sum())} as local outliers (kept in the file, excluded from training)")
     obs.to_parquet(out / "observations.parquet", index=False)
     for k, d in obs.groupby("kind"):
         print(f"      {k:12s} n={len(d):7d}  residual mean {d['res_mgal'].mean():+7.2f}  std {d['res_mgal'].std():6.2f}  "

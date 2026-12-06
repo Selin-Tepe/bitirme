@@ -72,6 +72,9 @@ def main():
 
     proc = Path(a.processed)
     obs = pd.read_parquet(proc / "observations.parquet")
+    if "outlier" in obs:
+        print(f"excluding {int(obs['outlier'].sum())} flagged outliers")
+        obs = obs[~obs["outlier"]].reset_index(drop=True)
     obs_tr, obs_va = spatial_block_split(obs, rc["split"]["block_deg"], rc["split"]["val_frac"], rc["split"]["seed"])
     n_before = int((obs_tr["kind"] == "terrestrial").sum())
     obs_tr = subsample_terrestrial(obs_tr, a.n_terrestrial if a.n_terrestrial else n_before, a.seed)

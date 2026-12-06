@@ -13,7 +13,7 @@ python -c "import torch; print(torch.__version__, torch.backends.mps.is_availabl
 ```
 `pip install torch` Python 3.15 için paket bulamazsa (olası, 3.15 çok yeni) Python 3.13 kurup (`python.org`) venv'i onunla aç:
 `/Library/Frameworks/Python.framework/Versions/3.13/bin/python3 -m venv .venv`.
-`mps.is_available()` `True` olmalı. `False` ise eğitim CPU'da çalışır (çok yavaş).
+Eğitim varsayılan olarak **CPU**'da çalışır. Apple GPU (MPS) torch 2.15 / macOS 14 / M3 ile ilk katmanda çöküyor ve bu çökme yakalanamıyor; yine de denemek istersen `--device mps` ver (float32). Ölçülen: 300 adım ≈ 14 sn CPU'da, yani 6000 adım ≈ 5 dk.
 
 ## 1. Hazırlık (bir kez, ~10–20 dk, ~2–4 GB bellek)
 ```bash
@@ -21,7 +21,7 @@ pytest -q                                   # testler (torch'lu testler dahil)
 python scripts/prepare.py                   # REFB seviye önbelleği + artık gravite + arazi tavanı
 ```
 Çıktıdaki artık gravite satırlarına bak: terrestrial ve airborne için std'ler birkaç ila birkaç on mGal olmalı.
-Yüzlerce mGal ise yükseklik ya da birim hatası vardır: o çıktıyı bana yapıştır.
+Ölçülen (RTM'siz): havadan std ≈ 2,3 mGal, karasal std ≈ 13 mGal (dağlık arazide RTM yokluğu). Yalın sıçramalar `outlier` olarak işaretlenir ve eğitimde kullanılmaz. Yüzlerce mGal std ise yükseklik ya da birim hatası vardır: o çıktıyı bana yapıştır.
 
 ## 2. Kısa deneme (≈ 1 dk)
 ```bash
