@@ -2,7 +2,7 @@
 
     python scripts/prepare.py [--region colorado] [--nmax 2190]
 
-RTM is not applied yet (recorded in the parquet as rtm='none').
+RTM is applied unless --no-rtm (recorded in the parquet as rtm='applied'/'none').
 """
 import argparse
 import sys
@@ -17,7 +17,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from pinngeoid import conventions as C                      # noqa: E402
 from pinngeoid.ggm import read_gfc                          # noqa: E402
-from pinngeoid.io.dem import coarsen_max, read_dem          # noqa: E402
+from pinngeoid.io.dem import coarsen_max                    # noqa: E402
+from pinngeoid.io.gsvs import read_gsvs17                    # noqa: E402
+from pinngeoid.rtm import RtmModel, read_dem_grd              # noqa: E402
 from pinngeoid.io.gravity import read_gravd, read_terrestrial   # noqa: E402
 from pinngeoid.qc import local_outliers                      # noqa: E402
 from pinngeoid.pipeline import load_region                  # noqa: E402
@@ -30,6 +32,7 @@ def main():
     ap.add_argument("--nmax", type=int, default=None)
     ap.add_argument("--raw", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--out", default=str(ROOT / "data" / "processed"))
+    ap.add_argument("--no-rtm", action="store_true", help="skip the RTM removal (REFB only)")
     a = ap.parse_args()
     rc = load_region(a.region)
     raw, out = Path(a.raw), Path(a.out)
@@ -55,23 +58,27 @@ def main():
     field = RefbField(heights, lats, lons, T, dT, g.tide_system)
     field.save(out / "refb_levels.npz")
 
-    print("[3/4] residual gravity")
+    rtm = None
+    if not a.no_rtm:
+        print("      building RTM model from the DEM")
+        rtm = RtmModel.from_dem(raw / rc["raw_files"]["dem"])
+    print("[3/4] residual gravity (RTM " + ("applied" if rtm is not None else "NOT applied") + ")")
     ter = read_terrestrial(raw / rc["raw_files"]["terrestrial"])
     air = read_gravd(raw / rc["raw_files"]["airborne"])
     inside = (air["lat"].between(*rc["lat"]) & air["lon"].between(*rc["lon"]))
     print(f"      airborne: dropping {int((~inside).sum())} of {len(air)} records outside the region")
     air = air[inside]
     r_t, h_t = terrestrial_residual(field, ter["lat"].to_numpy(), ter["lon"].to_numpy(),
-                                    ter["h_ortho"].to_numpy(), ter["g_mgal"].to_numpy())
+                                    ter["h_ortho"].to_numpy(), ter["g_mgal"].to_numpy(), rtm=rtm)
     r_a = airborne_residual(field, air["lat"].to_numpy(), air["lon"].to_numpy(),
-                            air["h_ell"].to_numpy(), air["g_mgal"].to_numpy())
+                            air["h_ell"].to_numpy(), air["g_mgal"].to_numpy(), rtm=rtm)
     obs = pd.concat([
         pd.DataFrame(dict(kind="terrestrial", lat=ter["lat"].to_numpy(), lon=ter["lon"].to_numpy(),
                           h_ell=h_t, res_mgal=r_t)),
         pd.DataFrame(dict(kind="airborne", lat=air["lat"].to_numpy(), lon=air["lon"].to_numpy(),
                           h_ell=air["h_ell"].to_numpy(), res_mgal=r_a))], ignore_index=True)
     obs["res"] = obs["res_mgal"] * C.MGAL                      # m/s^2
-    obs["rtm"] = "none"
+    obs["rtm"] = "applied" if rtm is not None else "none"
     obs["outlier"] = False
     for k in obs["kind"].unique():                             # robust spike flags, gravity data only
         m = (obs["kind"] == k).to_numpy()
@@ -83,11 +90,15 @@ def main():
               f"min {d['res_mgal'].min():+8.1f}  max {d['res_mgal'].max():+8.1f} mGal")
 
     print("[4/4] terrain ceiling for collocation")
-    lat, lon, z = read_dem(raw / rc["raw_files"]["dem"])
-    k = max(1, int(round(rc["collocation"]["dem_block_arcmin"] / 60.0 / (lat[1] - lat[0]))))
+    z, lat0, lon0, d = read_dem_grd(raw / rc["raw_files"]["dem"])
+    lat, lon = lat0 + d * np.arange(z.shape[0]), lon0 + d * np.arange(z.shape[1])
+    k = max(1, int(round(rc["collocation"]["dem_block_arcmin"] / 60.0 / d)))
     la, lo, zb = coarsen_max(lat, lon, z, k)
     np.savez_compressed(out / "dem_ceiling.npz", lat=la, lon=lo, z=zb)
     print(f"      DEM {z.shape} -> {zb.shape}, max terrain {zb.max():.0f} m")
+    gs = read_gsvs17(raw / rc["raw_files"]["gsvs17"])                 # stations only: RTM effect to add back at restore
+    zt = rtm.zeta(gs["lat"].to_numpy(), gs["lon"].to_numpy(), gs["h_ell"].to_numpy()) if rtm is not None else np.zeros(len(gs))
+    pd.DataFrame(dict(lat=gs["lat"], lon=gs["lon"], zeta_rtm=zt)).to_parquet(out / "gsvs17_rtm_zeta.parquet", index=False)
     print(f"done in {time.time() - t0:.0f} s -> {out}")
 
 

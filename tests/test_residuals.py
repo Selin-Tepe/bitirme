@@ -46,3 +46,28 @@ def test_field_roundtrip(tmp_path):
     f.save(tmp_path / "f.npz"); f2 = RefbField.load(tmp_path / "f.npz")
     a = f.eval([37.0], [253.0], [3000.0]); b = f2.eval([37.0], [253.0], [3000.0])
     assert np.allclose(a, b) and f2.tide_system == g.tide_system
+
+
+class _FakeRtm:
+    """Constant effects: anomaly 2 mGal, disturbance 3 mGal, zeta 1 cm."""
+    def gravity(self, lat, lon, h, kind="disturbance"):
+        return np.full(np.shape(h), (2.0 if kind == "anomaly" else 3.0) * C.MGAL)
+
+    def zeta(self, lat, lon, h):
+        return np.full(np.shape(h), 0.01)
+
+
+def test_rtm_is_subtracted_from_residuals_and_restored():
+    from pinngeoid.residuals import rtm_zeta_restore
+    g, f = _field()
+    lat = np.array([37.0, 38.0]); lon = np.array([253.0, 254.0]); H = np.array([2000.0, 2500.0])
+    obs = np.array([979000.0, 979100.0])
+    r0, _ = terrestrial_residual(f, lat, lon, H, obs)
+    r1, _ = terrestrial_residual(f, lat, lon, H, obs, rtm=_FakeRtm())
+    assert np.allclose(r0 - r1, 2.0)
+    ha = np.array([5000.0, 5200.0])
+    a0 = airborne_residual(f, lat, lon, ha, obs)
+    a1 = airborne_residual(f, lat, lon, ha, obs, rtm=_FakeRtm())
+    assert np.allclose(a0 - a1, 3.0)
+    assert np.allclose(rtm_zeta_restore(_FakeRtm(), lat, lon, H), 0.01)
+    assert np.allclose(rtm_zeta_restore(None, lat, lon, H), 0.0)

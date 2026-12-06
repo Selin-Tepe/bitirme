@@ -44,7 +44,7 @@ def main():
     from pinngeoid.evaluate import append_results, evaluate
     from pinngeoid.io.dem import TerrainCeiling
     from pinngeoid.io.gsvs import read_gsvs17
-    from pinngeoid.predictors import NetPredictor
+    from pinngeoid.predictors import NetPredictor, TabulatedZeta
     from pinngeoid.residuals import RefbField
     from pinngeoid.splits import spatial_block_split, subsample_terrestrial
     from pinngeoid.train import train, build_model
@@ -96,7 +96,9 @@ def main():
                device=device)
     if status == "ok":
         field = RefbField.load(proc / "refb_levels.npz")
-        pred = NetPredictor(build_model(res, region, device), region["centre"], field, name=name, device=device)
+        rz = pd.read_parquet(proc / "gsvs17_rtm_zeta.parquet")
+        pred = NetPredictor(build_model(res, region, device), region["centre"], field, name=name, device=device,
+                            rtm_zeta=TabulatedZeta(rz["lat"], rz["lon"], rz["zeta_rtm"]))
         m = evaluate(pred, gsvs, "GSVS17", "zeta")        # the one and only look at GSVS17
         m["slope_rms_mm_per_km"] = str(m["slope_rms_mm_per_km"])
         row.update(m)

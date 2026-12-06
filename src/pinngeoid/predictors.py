@@ -42,8 +42,9 @@ class GridPredictor:
 class NetPredictor:
     """Trained residual-potential network + reference field: zeta = (T_res + T_ref) / gamma  (Bruns)."""
 
-    def __init__(self, model, centre, field=None, name="net", tide_system=None, device="cpu"):
+    def __init__(self, model, centre, field=None, name="net", tide_system=None, device="cpu", rtm_zeta=None):
         self.model, self.centre, self.field = model, np.asarray(centre, float), field
+        self.rtm_zeta = rtm_zeta          # callable (lat, lon, h) -> zeta_RTM [m] added back at restore, or None
         self.name, self.device = name, device
         self.tide_system = tide_system if tide_system is not None else (field.tide_system if field else None)
 
@@ -58,7 +59,22 @@ class NetPredictor:
         with torch.no_grad():
             t_res = self.model(rel).reshape(-1).double().cpu().numpy()
         t_ref = self.field.eval(lat, lon, h)[0] if self.field is not None else 0.0
-        return (t_res + t_ref) / C.normal_gravity_at_height(lat, h)
+        z = (t_res + t_ref) / C.normal_gravity_at_height(lat, h)
+        return z if self.rtm_zeta is None else z + self.rtm_zeta(lat, lon, h)
 
     def geoid(self, lat, lon, h):
         raise NotImplementedError("the network predicts zeta; N needs the separation term (see io/gsvs.py)")
+
+
+class TabulatedZeta:
+    """RTM height-anomaly effect precomputed at fixed validation points (avoids rebuilding the RTM model
+    in every training run). Lookup is exact: unknown points raise instead of silently returning zero."""
+
+    def __init__(self, lat, lon, zeta):
+        self._d = {(round(float(a), 7), round(float(b), 7)): float(z) for a, b, z in zip(lat, lon, zeta)}
+
+    def __call__(self, lat, lon, h=None):
+        try:
+            return np.array([self._d[(round(float(a), 7), round(float(b), 7))] for a, b in zip(lat, lon)])
+        except KeyError as e:
+            raise KeyError(f"no tabulated RTM value for point {e.args[0]}") from None

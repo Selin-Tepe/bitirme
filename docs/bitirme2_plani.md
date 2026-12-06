@@ -61,7 +61,7 @@ Klasik modelleri yeniden hesaplamana gerek yok. Hazır ızgaraları GSVS17 nokta
 **Kayıp fonksiyonu:** Tek bir numaralı denklem. Sabit ölçek katsayıları (α) ile Kendall tipi öğrenilen ağırlıklar (log σ) ayrı ayrı açıklanacak. Müfredat yok. Ağırlıklar için w sembolü kullanılacak (ω açısal hız).
 
 **Doğrulama protokolü** (Colorado deneyiyle aynı):
-- GSVS17'nin 223 noktasında ortalama çıkarılmış STD (ana ölçüt)
+- GSVS17'nin 222 noktasında (SSN 1–223, 77 numara yayımlanan dosyada yok) ortalama çıkarılmış STD (ana ölçüt)
 - Baz uzunluğuna göre eğim RMS'i
 - Tarihsel GPS/nivelman noktalarında STD (ikincil)
 - Farkların PSD'si (hangi dalga boyunda kazanç var?)

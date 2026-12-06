@@ -7,7 +7,7 @@ git clone https://github.com/Selin-Tepe/bitirme && cd bitirme
 git checkout train-core            # birleştirildikten sonra gerek yok
 cp -R ~/Downloads/bitirme-init-scaffold/data/raw data/raw     # indirdiğin veri
 python3 -m venv .venv && source .venv/bin/activate
-pip install numpy scipy pandas pyarrow matplotlib openpyxl pyyaml requests pytest
+pip install numpy scipy pandas pyarrow matplotlib openpyxl pyyaml requests pytest numba
 pip install torch
 python -c "import torch; print(torch.__version__, torch.backends.mps.is_available())"
 ```
@@ -21,7 +21,7 @@ pytest -q                                   # testler (torch'lu testler dahil)
 python scripts/prepare.py                   # REFB seviye önbelleği + artık gravite + arazi tavanı
 ```
 Çıktıdaki artık gravite satırlarına bak: terrestrial ve airborne için std'ler birkaç ila birkaç on mGal olmalı.
-Ölçülen (RTM'siz): havadan std ≈ 2,3 mGal, karasal std ≈ 13 mGal (dağlık arazide RTM yokluğu). Yalın sıçramalar `outlier` olarak işaretlenir ve eğitimde kullanılmaz. Yüzlerce mGal std ise yükseklik ya da birim hatası vardır: o çıktıyı bana yapıştır.
+RTM (arazi düzeltmesi) artık varsayılan olarak uygulanır (`--no-rtm` ile kapatılır; numba gerekir). Karasal artık std'nin RTM'siz ≈ 14,8 mGal'den ≈ 5,5 mGal'e inmesi beklenir (20 000 nokta örneğinde ölçüldü). Yalın sıçramalar `outlier` olarak işaretlenir ve eğitimde kullanılmaz. Yüzlerce mGal std ise yükseklik ya da birim hatası vardır: o çıktıyı bana yapıştır.
 
 ## 2. Kısa deneme (≈ 1 dk)
 ```bash
