@@ -27,7 +27,7 @@ Kaynaklar `configs/data_sources.yaml` içinde (NGS ve ISG açık erişim sayfala
 - [x] Sabitler (`conventions.py`), ECEF dönüşümleri (`coords.py`), gravite ve GPS/nivelman okuyucuları (`io/`)
 - [x] Fizik: Laplace ve temel denklem (`physics.py`), MLP / Fourier ağı (`models/mlp.py`), nokta kütle testleri
 - [x] `Predictor` arayüzü, `GridPredictor`, `evaluate.py`, `results.parquet`
-- [ ] GSVS17 okuyucusu (xlsx düzeni `inspect_data.py` ile görülecek)
+- [x] GSVS17 okuyucusu, REFB düzeyleri, `prepare.py`, `train.py`, `run_matrix.py` (Mac/MPS için: `docs/mac_calistirma.md`)
 - [ ] REFB küresel harmonik sentezi (`ggm.py`) ve artık Δg / δg (`residuals.py`)
 - [ ] RTM (12 Aralık kesme kuralı: çalışmazsa RTM'siz devam)
 - [ ] Klasik modellerin GSVS17 tablosu

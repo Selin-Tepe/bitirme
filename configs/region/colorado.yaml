@@ -1,0 +1,26 @@
+# Everything region-specific lives here (extensibility constraint: new region = new file).
+name: colorado
+lat: [35.0, 40.0]
+lon: [250.0, 258.0]            # 0..360 convention used throughout
+levels:                        # REFB level cache (ellipsoidal heights, m)
+  h_min: 750.0
+  h_max: 8250.0
+  step: 250.0
+  lat_margin: 0.2
+  lon_margin: 0.2
+  grid_step_arcmin: 1.0
+refb_nmax: 2190
+collocation:
+  h_hi: 8000.0                 # above the highest flight line
+  dem_block_arcmin: 1.0        # DEM coarsened to the block maximum: collocation stays above terrain
+split:
+  block_deg: 0.5
+  val_frac: 0.2
+  seed: 0
+raw_files:
+  gfc: xGEOID17RefB.gfc
+  terrestrial: Colorado_gravity_data.dat
+  airborne: GRAVD_ms05_median_debiased_1hz.txt
+  dem: Colorado_dem.grd
+  gsvs17: GSVS17_FieldData.xlsx
+  gpsbm: Colorado_GPSBM_v2.2_08Feb18.txt
