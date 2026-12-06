@@ -30,6 +30,14 @@ Kaynaklar `configs/data_sources.yaml` içinde (NGS ve ISG açık erişim sayfala
 - [ ] Klasik modellerin GSVS17 tablosu
 - [ ] PINN / DDN eğitimi
 
+## İndirilen verilerden öğrenilenler (6 Aralık)
+- ISG dosyaları: lisans metni başlıktan önce gelir; açılar **DMS** (`36°00'00"`), veri sırası N→S, ellipsoid GRS80, gel-git sistemi **zero-tide** (LSMSA). `isg.py` bunları işler.
+- Karasal gravite dosyası mutlak gravite içeriyor (~979 220 mGal, serbest hava anomalisi değil); normal gravite çıkarılması gerekecek. Boylam 0–360.
+- GPS/nivelman: boylam 0–360, IGS08 elipsoidal ve NAVD88 ortometrik yükseklik.
+- GRAV-D: boylam −180..180, `h` metre, `g` mGal (mutlak).
+- REFB: ICGEM `.gfc` biçiminde; pyshtools gerekmeden sentezlenecek.
+- GSVS17: `.xlsx`; sütunlar `scripts/inspect_data.py` ile incelenecek.
+
 ## Bilinen belirsizlikler
-- ISG dosya başlığındaki anahtar adları ("lat min", "nrows" vb.) bir örnek dosyayla doğrulanmadı; testler sentetik başlıkla yazıldı. İlk gerçek dosyada `read_isg` çalıştırılıp başlık kontrol edilecek.
-- Ellipsoid ve gel-git sistemi ISG sayfalarında belirtilmiyor; dosya başlıklarından okunup tabloya yazılacak.
+- ISG başlığının `lat max`, `lon min/max`, `nrows`, `ncols`, `nodata` anahtarları gerçek dosyada henüz görülmedi (`scripts/inspect_data.py` ile bakılacak).
+- Gel-git sistemi modeller arasında farklı olabilir (LSMSA zero-tide). Tüm modellerin sistemi başlıklardan okunup tabloya yazılacak.
