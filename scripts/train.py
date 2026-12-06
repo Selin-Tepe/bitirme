@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--sigma", type=float, default=2.0, help="Fourier scale for architecture C")
     ap.add_argument("--n-terrestrial", type=int, default=0, help="0 = all terrestrial points")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--cell-deg", type=float, default=0.05, help="average points per cell before training (0 = off)")
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--w-l", type=float, default=None)
     ap.add_argument("--device", default=None)
@@ -46,7 +47,7 @@ def main():
     from pinngeoid.io.gsvs import read_gsvs17
     from pinngeoid.predictors import NetPredictor, TabulatedZeta
     from pinngeoid.residuals import RefbField
-    from pinngeoid.splits import spatial_block_split, subsample_terrestrial
+    from pinngeoid.splits import cell_average, spatial_block_split, subsample_terrestrial
     from pinngeoid.train import train, build_model
 
     rc = load_region(a.region)
@@ -59,7 +60,8 @@ def main():
     cfg["w_L"] = 0.0 if a.mode == "ddn" else (a.w_l if a.w_l is not None else cfg["w_L"])
     if device == "mps":
         cfg["dtype"] = "float32"                           # MPS has no float64
-    ident = dict(cfg=cfg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
+    from pinngeoid.train import DEFAULTS
+    ident = dict(cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}"
@@ -78,6 +80,7 @@ def main():
     obs_tr, obs_va = spatial_block_split(obs, rc["split"]["block_deg"], rc["split"]["val_frac"], rc["split"]["seed"])
     n_before = int((obs_tr["kind"] == "terrestrial").sum())
     obs_tr = subsample_terrestrial(obs_tr, a.n_terrestrial if a.n_terrestrial else n_before, a.seed)
+    obs_tr, obs_va = cell_average(obs_tr, a.cell_deg), cell_average(obs_va, a.cell_deg)
     # leakage audit: min distance (km) train->val and GSVS17 are never in these sets
     from scipy.spatial import cKDTree
     _k = lambda d: np.c_[d["lat"].to_numpy() * 111.0, d["lon"].to_numpy() * 111.0 * np.cos(np.radians(37.5))]

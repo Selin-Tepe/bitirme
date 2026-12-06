@@ -57,6 +57,10 @@ def main():
         print(f"\n== {kind}: n={len(d)} std={d['res_mgal'].std():.2f} mGal mean={d['res_mgal'].mean():.2f}")
         h = d["h_ell"].to_numpy()
         print(f"corr(residual, height) = {np.corrcoef(d['res_mgal'], h)[0, 1]:+.3f}")
+        t_, v_ = tr[tr["kind"] == kind], va[va["kind"] == kind]
+        print(f"train: n={len(t_)} mean={t_['res_mgal'].mean():+.2f} rms={np.sqrt((t_['res_mgal']**2).mean()):.2f} | "
+              f"val: n={len(v_)} mean={v_['res_mgal'].mean():+.2f} rms={np.sqrt((v_['res_mgal']**2).mean()):.2f} | "
+              f"mean height train {t_['h_ell'].mean():.0f} m, val {v_['h_ell'].mean():.0f} m")
         print("semivariogram [km bin, pairs, gamma mGal^2]:")
         for a_, b_, n, g in semivariogram(d):
             print(f"  {a_:>4}-{b_:<4} {n:>7} {g:8.2f}")
