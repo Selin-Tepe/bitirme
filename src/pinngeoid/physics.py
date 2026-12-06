@@ -30,3 +30,13 @@ def gravity_terms(t, g, xyz):
     dist = -dt_dr
     anom = -dt_dr - 2.0 * t / r
     return dist, anom
+
+
+def gravity_terms_rhat(t, g, rhat, r):
+    """Same as gravity_terms but with precomputed unit radial vector and radius (float64 constants).
+
+    Lets the network work on small centre-relative coordinates (float32-safe) while the radial
+    direction still comes from the absolute position.
+    """
+    dt_dr = (g * rhat).sum(dim=1)
+    return -dt_dr, -dt_dr - 2.0 * t / r

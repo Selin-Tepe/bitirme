@@ -37,3 +37,28 @@ class GridPredictor:
         if self.kind != "G":
             raise NotImplementedError(f"{self.name}: a quasi-geoid grid does not give N; use the G grid")
         return self.grid.sample(lat, lon)
+
+
+class NetPredictor:
+    """Trained residual-potential network + reference field: zeta = (T_res + T_ref) / gamma  (Bruns)."""
+
+    def __init__(self, model, centre, field=None, name="net", tide_system=None, device="cpu"):
+        self.model, self.centre, self.field = model, np.asarray(centre, float), field
+        self.name, self.device = name, device
+        self.tide_system = tide_system if tide_system is not None else (field.tide_system if field else None)
+
+    def zeta(self, lat, lon, h):
+        import torch
+        from . import conventions as C
+        from .coords import geodetic_to_ecef
+        lat, lon, h = (np.atleast_1d(np.asarray(v, float)) for v in (lat, lon, h))
+        x, y, z = geodetic_to_ecef(lat, lon, h)
+        dt = next(self.model.parameters()).dtype
+        rel = torch.as_tensor(np.column_stack([x, y, z]) - self.centre, dtype=dt, device=self.device)
+        with torch.no_grad():
+            t_res = self.model(rel).reshape(-1).double().cpu().numpy()
+        t_ref = self.field.eval(lat, lon, h)[0] if self.field is not None else 0.0
+        return (t_res + t_ref) / C.normal_gravity_at_height(lat, h)
+
+    def geoid(self, lat, lon, h):
+        raise NotImplementedError("the network predicts zeta; N needs the separation term (see io/gsvs.py)")
