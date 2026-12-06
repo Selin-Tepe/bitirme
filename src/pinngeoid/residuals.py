@@ -42,7 +42,10 @@ class RefbField:
         return cls(z["heights"], z["lats"], z["lons"], z["T"], z["dT"], str(z["tide_system"]))
 
     def eval(self, lat, lon, h):
-        pts = np.column_stack([np.asarray(h, float), np.asarray(lat, float), np.asarray(lon, float)])
+        lon = np.asarray(lon, float)
+        if self.lons.min() >= 0:                       # field stored in 0..360, readers wrap to -180..180
+            lon = np.mod(lon, 360.0)
+        pts = np.column_stack([np.asarray(h, float), np.asarray(lat, float), lon])
         return self._T(pts), self._dT(pts)
 
 
@@ -56,8 +59,11 @@ def zeta_reference(field, lat, lon, H):
     return T / _gamma_h(lat, np.asarray(H, float))
 
 
-def terrestrial_residual(field, lat, lon, H, g_mgal):
-    """Residual gravity anomaly [mGal] = observed anomaly - reference anomaly. Also returns h_ell used."""
+def terrestrial_residual(field, lat, lon, H, g_mgal, rtm=None):
+    """Residual gravity anomaly [mGal] = observed anomaly - reference anomaly [- RTM anomaly effect].
+
+    ``rtm``: optional :class:`pinngeoid.rtm.RtmModel`; its anomaly-type effect at the telluroid height is removed.
+    Also returns the ellipsoidal height used."""
     lat, lon, H = (np.asarray(v, float) for v in (lat, lon, H))
     zeta = zeta_reference(field, lat, lon, H)
     h = H + zeta
@@ -66,16 +72,27 @@ def terrestrial_residual(field, lat, lon, H, g_mgal):
     ref_anom = (-dTdr - 2.0 * T / r) / C.MGAL
     gamma_telluroid = _gamma_h(lat, h - zeta)             # = gamma at H* ~ H
     obs_anom = np.asarray(g_mgal, float) - gamma_telluroid / C.MGAL
-    return obs_anom - ref_anom, h
+    res = obs_anom - ref_anom
+    if rtm is not None:
+        res = res - rtm.gravity(lat, lon, h, kind="anomaly") / C.MGAL
+    return res, h
 
 
-def airborne_residual(field, lat, lon, h, g_mgal):
-    """Residual gravity disturbance [mGal] = observed disturbance - reference disturbance."""
+def airborne_residual(field, lat, lon, h, g_mgal, rtm=None):
+    """Residual gravity disturbance [mGal] = observed disturbance - reference disturbance [- RTM disturbance effect]."""
     lat, lon, h = (np.asarray(v, float) for v in (lat, lon, h))
     _, dTdr = field.eval(lat, lon, h)
     ref_dist = -dTdr / C.MGAL
     obs_dist = np.asarray(g_mgal, float) - _gamma_h(lat, h) / C.MGAL
-    return obs_dist - ref_dist
+    res = obs_dist - ref_dist
+    if rtm is not None:
+        res = res - rtm.gravity(lat, lon, h, kind="disturbance") / C.MGAL
+    return res
+
+
+def rtm_zeta_restore(rtm, lat, lon, h):
+    """RTM height-anomaly term [m] to ADD back at the restore step (zero if no RTM was used)."""
+    return np.zeros_like(np.asarray(h, float)) if rtm is None else rtm.zeta(lat, lon, h)
 
 
 def _geocentric_r(lat, h):

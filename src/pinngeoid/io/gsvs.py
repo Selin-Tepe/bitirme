@@ -15,6 +15,7 @@ import pandas as pd
 
 from .. import conventions as C
 
+N_STATIONS = 222   # SSN 1..223 with SSN 77 absent from the published workbook (checked 2026-12-06)
 SEP_SIGN = +1.0     # N - zeta = SEP_SIGN * (dg_B / gamma) * H ; sign is checked against the model grids
 BOUGUER_MGAL_PER_M = 0.1119   # 2*pi*G*rho with rho = 2670 kg/m^3
 
@@ -54,8 +55,8 @@ def read_gsvs17(path, ortho="ngs", sheet="GSVS17 Data", sign=SEP_SIGN):
 
 
 def _check(df):
-    if len(df) != 223:
-        raise ValueError(f"GSVS17: expected 223 stations, found {len(df)}")
+    if len(df) != N_STATIONS:
+        raise ValueError(f"GSVS17: expected {N_STATIONS} stations, found {len(df)}")
     if not (35.5 < df["lat"].min() and df["lat"].max() < 40.0 and 250.0 < df["lon"].min() and df["lon"].max() < 258.0):
         raise ValueError("GSVS17: coordinates outside the Colorado window")
     if not (9.78e5 < df["g_mgal"].median() < 9.80e5):

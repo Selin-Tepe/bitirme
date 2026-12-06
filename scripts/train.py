@@ -1,0 +1,117 @@
+"""Train one run (PINN or DDN, architecture A or C) and score it on GSVS17 once, at the end.
+
+    python scripts/train.py --mode pinn --arch A --n-terrestrial 500 --seed 0
+    python scripts/train.py --mode ddn  --arch C --sigma 2.0 --n-terrestrial 0 --seed 0   # 0 = all
+
+DDN = the same network with the Laplace weight set to zero. GSVS17 is never used for training, tuning
+or early stopping: validation for early stopping is a spatial block hold-out of the gravity data.
+Finished runs (same config + seed) are skipped.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from pinngeoid.pipeline import (device_mem_mb, load_region, load_yaml, pick_device,   # noqa: E402
+                                region_geometry, run_id)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--region", default="colorado")
+    ap.add_argument("--mode", choices=["pinn", "ddn"], required=True)
+    ap.add_argument("--arch", choices=["A", "C"], default="A")
+    ap.add_argument("--sigma", type=float, default=2.0, help="Fourier scale for architecture C")
+    ap.add_argument("--n-terrestrial", type=int, default=0, help="0 = all terrestrial points")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--steps", type=int, default=None)
+    ap.add_argument("--w-l", type=float, default=None)
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
+    ap.add_argument("--raw", default=str(ROOT / "data" / "raw"))
+    ap.add_argument("--out", default=str(ROOT / "outputs"))
+    a = ap.parse_args()
+
+    device = pick_device(a.device)
+    import torch
+    from pinngeoid.evaluate import append_results, evaluate
+    from pinngeoid.io.dem import TerrainCeiling
+    from pinngeoid.io.gsvs import read_gsvs17
+    from pinngeoid.predictors import NetPredictor, TabulatedZeta
+    from pinngeoid.residuals import RefbField
+    from pinngeoid.splits import spatial_block_split, subsample_terrestrial
+    from pinngeoid.train import train, build_model
+
+    rc = load_region(a.region)
+    cfg = load_yaml(ROOT / "configs" / "exp" / "base.yaml")
+    cfg.update(seed=a.seed)
+    if a.steps:
+        cfg["steps"] = a.steps
+    if a.arch == "C":
+        cfg["fourier_sigma"] = a.sigma
+    cfg["w_L"] = 0.0 if a.mode == "ddn" else (a.w_l if a.w_l is not None else cfg["w_L"])
+    if device == "mps":
+        cfg["dtype"] = "float32"                           # MPS has no float64
+    ident = dict(cfg=cfg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
+                 region=rc["name"])
+    rid = run_id(ident)
+    name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}"
+    rdir = Path(a.out) / "runs" / f"{name}_{rid}"
+    if (rdir / "metrics.json").exists():
+        print(f"{name}: already done ({rdir}), skipping")
+        return
+    rdir.mkdir(parents=True, exist_ok=True)
+    (rdir / "config.json").write_text(json.dumps(ident, indent=2, default=str))
+
+    proc = Path(a.processed)
+    obs = pd.read_parquet(proc / "observations.parquet")
+    if "outlier" in obs:
+        print(f"excluding {int(obs['outlier'].sum())} flagged outliers")
+        obs = obs[~obs["outlier"]].reset_index(drop=True)
+    obs_tr, obs_va = spatial_block_split(obs, rc["split"]["block_deg"], rc["split"]["val_frac"], rc["split"]["seed"])
+    n_before = int((obs_tr["kind"] == "terrestrial").sum())
+    obs_tr = subsample_terrestrial(obs_tr, a.n_terrestrial if a.n_terrestrial else n_before, a.seed)
+    print(f"{name}: device={device} train={len(obs_tr)} (terrestrial {int((obs_tr['kind']=='terrestrial').sum())}, "
+          f"airborne {int((obs_tr['kind']=='airborne').sum())}) val={len(obs_va)}")
+
+    z = np.load(proc / "dem_ceiling.npz")
+    region = dict(**region_geometry(rc), lat=tuple(rc["lat"]), lon=tuple(rc["lon"]),
+                  h_lo=TerrainCeiling(z["lat"], z["lon"], z["z"]), h_hi=rc["collocation"]["h_hi"])
+    gsvs = read_gsvs17(Path(a.raw) / rc["raw_files"]["gsvs17"])   # load now: fail before hours of training, not after
+    res, model = train(obs_tr, obs_va, region, cfg, device=device, log=print)
+    status = "failed" if res.failed or not res.state else "ok"
+
+    row = dict(run_id=rid, model=name, mode=a.mode, arch=a.arch, seed=a.seed,
+               n_points=int((obs_tr["kind"] == "terrestrial").sum()), status=status,
+               train_misfit=res.train_misfit, val_misfit=res.val_misfit, gap=res.gap, best_step=res.best_step,
+               stopped_early=res.stopped_early, wall_s=res.wall_s,
+               gpu_mem_mb=device_mem_mb(device), n_params=sum(p.numel() for p in model.parameters()),
+               device=device)
+    if status == "ok":
+        field = RefbField.load(proc / "refb_levels.npz")
+        rz = pd.read_parquet(proc / "gsvs17_rtm_zeta.parquet")
+        pred = NetPredictor(build_model(res, region, device), region["centre"], field, name=name, device=device,
+                            rtm_zeta=TabulatedZeta(rz["lat"], rz["lon"], rz["zeta_rtm"]))
+        m = evaluate(pred, gsvs, "GSVS17", "zeta")        # the one and only look at GSVS17
+        m["slope_rms_mm_per_km"] = str(m["slope_rms_mm_per_km"])
+        row.update(m)
+        torch.save(res.state, rdir / "model.pt")
+        print(f"{name}: GSVS17 zeta STD {100 * m['std_m']:.2f} cm (n={m['n']}) | train/val misfit "
+              f"{res.train_misfit:.3f}/{res.val_misfit:.3f} gap {res.gap:.2f} | {res.wall_s:.0f} s")
+    else:
+        row.update(model=name, cluster="GSVS17", quantity="zeta")
+        print(f"{name}: FAILED (non-finite loss)")
+    pd.DataFrame(res.history).to_csv(rdir / "log.csv", index=False)
+    (rdir / "metrics.json").write_text(json.dumps(row, indent=2, default=str))
+    append_results(Path(a.out) / "results.parquet", [row])
+
+
+if __name__ == "__main__":
+    main()

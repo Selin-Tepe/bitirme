@@ -1,0 +1,153 @@
+"""Training of the residual-potential network (PINN, or DDN with the Laplace weight set to zero).
+
+Data are residual gravity observations (m/s^2): terrestrial -> anomaly, airborne -> disturbance.
+Anti-overfitting built in: validation is a *spatial block* hold-out (never GSVS17), early stopping on
+the validation data misfit, best weights restored, train/validation gap recorded.
+"""
+import copy
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+import torch
+
+from . import coords
+from .models.mlp import PotentialNet
+from .physics import gravity_terms_rhat, potential_derivatives
+
+DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fourier_features=64,
+                output_scale=10.0,            # m^2/s^2: typical size of the residual potential
+                w_g=1.0, w_d=1.0, w_L=1.0,    # PINN. DDN: w_L = 0 (everything else identical)
+                alpha_L=1e-8,                 # 1/s^2 (10 Eotvos): scale of the Laplacian residual
+                lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
+                n_colloc=2048, resample_every=200, val_every=100, patience=12,
+                dtype="float32", seed=0)
+
+
+@dataclass
+class TrainResult:
+    state: dict
+    cfg: dict
+    history: list = field(default_factory=list)
+    best_step: int = -1
+    train_misfit: float = float("nan")      # data misfit on ALL training points at the best weights
+    val_misfit: float = float("nan")
+    gap: float = float("nan")               # val / train (1 = no generalisation gap)
+    wall_s: float = 0.0
+    gpu_mem_mb: float = 0.0
+    stopped_early: bool = False
+    failed: bool = False
+
+
+def _prep(df, centre, dtype, device):
+    """Constants for one observation set: relative coordinates, radial unit vector, radius, target, kind mask."""
+    x, y, z = coords.geodetic_to_ecef(df["lat"].to_numpy(), df["lon"].to_numpy(), df["h_ell"].to_numpy())
+    xyz = np.column_stack([x, y, z])
+    r = np.linalg.norm(xyz, axis=1)
+    to = lambda a, dt=dtype: torch.as_tensor(np.array(a), dtype=dt, device=device)
+    return dict(rel=to(xyz - centre), rhat=to(xyz / r[:, None]), r=to(r), y=to(df["res"].to_numpy()),
+                terr=torch.as_tensor((df["kind"] == "terrestrial").to_numpy(), device=device))
+
+
+def _data_residuals(model, d, idx):
+    t, g, _ = potential_derivatives(model, d["rel"][idx], laplacian=False)
+    dist, anom = gravity_terms_rhat(t, g, d["rhat"][idx], d["r"][idx])
+    pred = torch.where(d["terr"][idx], anom, dist)
+    return pred - d["y"][idx]
+
+
+def _misfit(model, d, scale, chunk=20000):
+    """RMS of the normalised data residual over the whole set (a number comparable between sets)."""
+    n = len(d["y"]); acc = 0.0
+    for i in range(0, n, chunk):
+        idx = torch.arange(i, min(n, i + chunk), device=d["y"].device)
+        acc += float(((_data_residuals(model, d, idx) / scale) ** 2).sum().detach())
+    return (acc / n) ** 0.5
+
+
+def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
+    """region: dict(centre=[3], span=[3], lat=(lo,hi), lon=(lo,hi), h_lo=callable(lat,lon)->m or float, h_hi=float)."""
+    c = {**DEFAULTS, **(cfg or {})}
+    dtype = getattr(torch, c["dtype"])
+    torch.manual_seed(c["seed"]); rng = np.random.default_rng(c["seed"])
+    centre = np.asarray(region["centre"], float)
+    tr, va = _prep(obs_train, centre, dtype, device), _prep(obs_val, centre, dtype, device)
+    scale = float(obs_train["res"].std())                    # fixed data scale alpha_g, from training data only
+    model = PotentialNet(np.zeros(3), region["span"], hidden=c["hidden"], layers=c["layers"],
+                         activation=c["activation"], fourier_sigma=c["fourier_sigma"],
+                         fourier_features=c["fourier_features"], output_scale=c["output_scale"],
+                         seed=c["seed"]).to(device=device, dtype=dtype)
+    opt = torch.optim.AdamW(model.parameters(), lr=c["lr"], weight_decay=0.0)
+    gamma = (c["lr_final"] / c["lr"]) ** (1.0 / max(1, c["steps"]))
+    sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma)
+    use_phys = c["w_L"] > 0
+    h_lo = region["h_lo"]
+    res = TrainResult(state={}, cfg=c)
+    best, bad, colloc = float("inf"), 0, None
+    if device != "cpu" and torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
+    t0 = time.time()
+    n_tr = len(tr["y"])
+
+    def draw_colloc():
+        n = c["n_colloc"]
+        lat = rng.uniform(*region["lat"], n); lon = rng.uniform(*region["lon"], n)
+        lo = h_lo(lat, lon) if callable(h_lo) else np.full(n, float(h_lo))
+        h = rng.uniform(lo, region["h_hi"])                  # only above the terrain: mass-free
+        x, y, z = coords.geodetic_to_ecef(lat, lon, h)
+        return torch.as_tensor(np.column_stack([x, y, z]) - centre, dtype=dtype, device=device)
+
+    for step in range(1, c["steps"] + 1):
+        idx = torch.randint(0, n_tr, (min(c["batch"], n_tr),), device=device)
+        r_ = _data_residuals(model, tr, idx) / scale
+        is_t = tr["terr"][idx]
+        loss_g = (r_[is_t] ** 2).mean() if is_t.any() else r_.new_zeros(())
+        loss_d = (r_[~is_t] ** 2).mean() if (~is_t).any() else r_.new_zeros(())
+        loss = c["w_g"] * loss_g + c["w_d"] * loss_d
+        loss_L = r_.new_zeros(())
+        if use_phys:
+            if colloc is None or step % c["resample_every"] == 1:
+                colloc = draw_colloc()
+            _, _, lap = potential_derivatives(model, colloc, laplacian=True)
+            loss_L = ((lap / c["alpha_L"]) ** 2).mean()
+            loss = loss + c["w_L"] * loss_L
+        if not torch.isfinite(loss):
+            res.failed = True
+            if log:
+                log(f"step {step}: non-finite loss, run marked failed")
+            break
+        opt.zero_grad(set_to_none=True); loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
+        opt.step(); sched.step()
+        if step % c["val_every"] == 0 or step == c["steps"]:
+            v = _misfit(model, va, scale)
+            res.history.append(dict(step=step, loss=float(loss.detach()), loss_g=float(loss_g.detach()),
+                                    loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, lr=sched.get_last_lr()[0]))
+            if log and (step % (c["val_every"] * 10) == 0):
+                log(f"step {step}: loss {float(loss.detach()):.4f}  val {v:.4f}")
+            if v < best:
+                best, bad, res.best_step = v, 0, step
+                res.state = copy.deepcopy({k: t.detach().cpu() for k, t in model.state_dict().items()})
+            else:
+                bad += 1
+                if bad >= c["patience"]:
+                    res.stopped_early = True
+                    break
+    res.wall_s = time.time() - t0
+    if device != "cpu" and torch.cuda.is_available():
+        res.gpu_mem_mb = torch.cuda.max_memory_allocated() / 2 ** 20
+    if res.state:
+        model.load_state_dict(res.state)
+        res.train_misfit = _misfit(model, tr, scale)
+        res.val_misfit = _misfit(model, va, scale)
+        res.gap = res.val_misfit / res.train_misfit
+    return res, model
+
+
+def build_model(result: TrainResult, region, device="cpu"):
+    c = result.cfg
+    model = PotentialNet(np.zeros(3), region["span"], hidden=c["hidden"], layers=c["layers"],
+                         activation=c["activation"], fourier_sigma=c["fourier_sigma"],
+                         fourier_features=c["fourier_features"], output_scale=c["output_scale"], seed=c["seed"])
+    model.load_state_dict(result.state)
+    return model.to(device=device, dtype=getattr(torch, c["dtype"])).eval()

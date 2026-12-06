@@ -107,3 +107,14 @@ def test_grid_synthesis_equals_point_synthesis():
     pts = ggm.synthesize(g, la.ravel(), lo.ravel(), 2500.0)
     assert np.allclose(T.ravel(), pts["T"], rtol=1e-10, atol=1e-10)
     assert np.allclose(dT.ravel(), pts["dTdr"], rtol=1e-10, atol=1e-16)
+
+
+def test_read_gfc_sets_missing_monopole_to_one(tmp_path):
+    from pinngeoid.ggm import read_gfc
+    p = tmp_path / "m.gfc"
+    p.write_text("modelname t\nearth_gravity_constant 3.986004415e+14\nradius 6.378136300e+06\nmax_degree 2\n"
+                 "norm fully_normalized\ntide_system zero_tide\nend_of_head ====\n"
+                 "gfc 0 0 0.0D+00 0.0D+00\ngfc 2 0 -4.84169455272D-04 0.0D+00\n", encoding="utf-8")
+    g = read_gfc(p)
+    assert g.cnm[0, 0] == 1.0
+    assert g.cnm[2, 0] == -4.84169455272e-04

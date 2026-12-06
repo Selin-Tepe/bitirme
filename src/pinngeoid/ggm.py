@@ -74,6 +74,10 @@ def read_gfc(path, nmax=None):
     for (nn, mm, cc, ss) in rows:
         if nn <= n:
             c[nn, mm] = cc; s_[nn, mm] = ss
+    if c[0, 0] == 0.0:
+        # xGEOID17RefB (and other ICGEM files) list C00 = 0 meaning 'central term omitted'; the monopole is GM/r, i.e.
+        # C00 = 1. Left at 0 the synthesis returns T = -GM/r (zeta ~ -6.4e6 m) on real data.
+        c[0, 0] = 1.0
     return Gfc(name=header.get("modelname", "?"), gm=float(header["earth_gravity_constant"].replace("D", "E")),
                radius=float(header["radius"].replace("D", "E")), nmax=n,
                tide_system=header.get("tide_system", "unknown").replace("_", "-"), cnm=c, snm=s_)
