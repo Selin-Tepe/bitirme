@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--sigma", type=float, default=2.0, help="Fourier scale for architecture C")
     ap.add_argument("--n-terrestrial", type=int, default=0, help="0 = all terrestrial points")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--lr", type=float, default=None, help="initial learning rate (default from base.yaml)")
     ap.add_argument("--cell-deg", type=float, default=0.05, help="average points per cell before training (0 = off)")
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--w-l", type=float, default=None)
@@ -55,6 +56,8 @@ def main():
     cfg.update(seed=a.seed)
     if a.steps:
         cfg["steps"] = a.steps
+    if a.lr:
+        cfg["lr"] = a.lr
     if a.arch == "C":
         cfg["fourier_sigma"] = a.sigma
     cfg["w_L"] = 0.0 if a.mode == "ddn" else (a.w_l if a.w_l is not None else cfg["w_L"])
@@ -64,7 +67,7 @@ def main():
     ident = dict(cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
-    name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}"
+    name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
