@@ -121,7 +121,8 @@ def _block(dx, dy, wx, wy, zdown_ref, thick, rho, curv):
     if za < 0.0:
         g_, v_ = _slab(dx, dy, wx, wy, za, 0.0, rho)
         gz += 2.0 * g_
-        v += 2.0 * v_
+        # No V term here: the potential of the continuation plate diverges with the integration radius (it
+        # grew to metres at r_far = 30 km); only the gravity-level correction is physical. Neglected V term ~ 2 pi G rho d^2 (~1 cm).
     return gz, v
 
 
