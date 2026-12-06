@@ -27,10 +27,10 @@ Kaynaklar `configs/data_sources.yaml` içinde (NGS ve ISG açık erişim sayfala
 - [x] Sabitler (`conventions.py`), ECEF dönüşümleri (`coords.py`), gravite ve GPS/nivelman okuyucuları (`io/`)
 - [x] Fizik: Laplace ve temel denklem (`physics.py`), MLP / Fourier ağı (`models/mlp.py`), nokta kütle testleri
 - [x] `Predictor` arayüzü, `GridPredictor`, `evaluate.py`, `results.parquet`
-- [ ] GSVS17 okuyucusu (xlsx düzeni `inspect_data.py` ile görülecek)
-- [ ] REFB küresel harmonik sentezi (`ggm.py`) ve artık Δg / δg (`residuals.py`)
+- [x] GSVS17 okuyucusu (`io/gsvs.py`): dosyada **222** istasyon var (SSN 1–223, 77 yok)
+- [x] REFB küresel harmonik sentezi (`ggm.py`) ve artık Δg / δg (`residuals.py`)
 - [ ] RTM (12 Aralık kesme kuralı: çalışmazsa RTM'siz devam)
-- [ ] Klasik modellerin GSVS17 tablosu
+- [x] Klasik modellerin GSVS17 tablosu (`scripts/evaluate_classical.py`, 6 Aralık): ζ için CGS 1,75 · NGS 2,47 · ITU-LSMHA 2,94 · ITU-LSMSA 3,05 cm; N için CGS 1,97 · NGS 2,72 · LSMHA 3,31 · LSMSA 3,52 cm (n=222)
 - [ ] PINN / DDN eğitimi
 
 ## İndirilen verilerden öğrenilenler (6 Aralık)

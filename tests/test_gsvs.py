@@ -4,7 +4,7 @@ from pinngeoid.io.gsvs import read_gsvs17, ortho_normal_separation
 from pinngeoid import conventions as C
 
 
-def _write(tmp_path, n=223, g_gal=979.30):
+def _write(tmp_path, n=222, g_gal=979.30):
     import openpyxl
     wb = openpyxl.Workbook(); ws = wb.active; ws.title = "GSVS17 Data"
     ws.append(["hdr"] * 22)
@@ -18,7 +18,7 @@ def _write(tmp_path, n=223, g_gal=979.30):
 
 def test_reader_and_derived_quantities(tmp_path):
     df = read_gsvs17(_write(tmp_path))
-    assert len(df) == 223
+    assert len(df) == 222
     assert abs(df["N_obs"].iloc[0] - (2000.0 - 2020.0)) < 1e-9
     assert abs(df["g_mgal"].iloc[0] - 979300.0) < 1e-6
     assert np.allclose(df["zeta_obs"], df["N_obs"] - df["sep_N_minus_zeta"])
