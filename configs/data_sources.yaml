@@ -1,0 +1,33 @@
+# Colorado 1 cm geoid experiment: public inputs, validation data and comparison grids.
+# URLs taken from the NGS and ISG project pages (checked 2026-12-06).
+inputs:
+  terrestrial_gravity:
+    url: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_gravity_data.zip
+    alt: https://geodesy.noaa.gov/GEOID/research/co-cm-experiment/Colorado_gravity_data.dat
+  airborne_gravity_gravd:
+    url: https://isgeoid.polimi.it/Geoid/America/USA/public/GRAVD_ms05_median_debiased_1hz.zip
+    alt: https://geodesy.noaa.gov/GEOID/research/co-cm-experiment/GRAVD_ms05_median_debiased_1hz.txt
+  dem_srtm:
+    url: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_dem.zip
+  ggm_refb:
+    url: https://isgeoid.polimi.it/Geoid/America/USA/public/xGEOID17RefB.zip
+    alt: https://geodesy.noaa.gov/GEOID/research/co-cm-experiment/Cnm_refB_v050317a_s2-2190zt_4
+validation:
+  historical_gps_leveling:
+    url: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_GPSBM_v2.2_08Feb18.txt
+  gsvs17:
+    url: https://isgeoid.polimi.it/Geoid/America/USA/public/GSVS17_FieldData.xlsx
+    alt: https://geodesy.noaa.gov/GEOID/GSVS17/GSVS17_FieldData.xlsx
+comparison_models:   # ISG-format grids; G = geoid, Q = quasi-geoid
+  ITU_LSMSA:
+    G: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2020_ColLSMSA2020_gravG_20210420.isg
+    Q: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2020_ColLSMSA2020_gravQ_20210420.isg
+  ITU_LSMHA:
+    G: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2021_ColLSMHA2021_gravG_20210420.isg
+    Q: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2021_ColLSMHA2021_gravQ_20210420.isg
+  CGS_FFTDB:
+    G: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2019_ColFFTDB-CGS2019_gravG_20220518.isg
+    Q: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2019_ColFFTDB-CGS2019_gravQ_20220518.isg
+  NGS_SHAWG:
+    G: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2019_ColSHAWG-NGS2019_gravG_20220321.isg
+    Q: https://isgeoid.polimi.it/Geoid/America/USA/public/Colorado_2019_ColSHAWG-NGS2019_gravQ_20220321.isg
