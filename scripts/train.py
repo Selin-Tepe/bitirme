@@ -78,6 +78,11 @@ def main():
     obs_tr, obs_va = spatial_block_split(obs, rc["split"]["block_deg"], rc["split"]["val_frac"], rc["split"]["seed"])
     n_before = int((obs_tr["kind"] == "terrestrial").sum())
     obs_tr = subsample_terrestrial(obs_tr, a.n_terrestrial if a.n_terrestrial else n_before, a.seed)
+    # leakage audit: min distance (km) train->val and GSVS17 are never in these sets
+    from scipy.spatial import cKDTree
+    _k = lambda d: np.c_[d["lat"].to_numpy() * 111.0, d["lon"].to_numpy() * 111.0 * np.cos(np.radians(37.5))]
+    min_tv_km = float(cKDTree(_k(obs_tr)).query(_k(obs_va))[0].min())
+    print(f"split audit: min train-val distance {min_tv_km:.1f} km, val blocks {obs_va.shape[0]} points")
     print(f"{name}: device={device} train={len(obs_tr)} (terrestrial {int((obs_tr['kind']=='terrestrial').sum())}, "
           f"airborne {int((obs_tr['kind']=='airborne').sum())}) val={len(obs_va)}")
 
@@ -93,7 +98,7 @@ def main():
                train_misfit=res.train_misfit, val_misfit=res.val_misfit, gap=res.gap, best_step=res.best_step,
                stopped_early=res.stopped_early, wall_s=res.wall_s,
                gpu_mem_mb=device_mem_mb(device), n_params=sum(p.numel() for p in model.parameters()),
-               device=device)
+               device=device, min_train_val_km=min_tv_km, n_val=len(obs_va))
     if status == "ok":
         field = RefbField.load(proc / "refb_levels.npz")
         rz = pd.read_parquet(proc / "gsvs17_rtm_zeta.parquet")

@@ -21,3 +21,10 @@ Remove–compute–restore: subtract REFB (nmax 2190) and RTM, learn residual T 
 
 ## Collaboration
 Another thread owns RTM files (`rtm.py`); this thread owns prepare/train/run_matrix/splits. Avoid cross edits. Replies to Selin are in Turkish. Commit messages end with the Co-Authored-By and Claude-Session lines.
+
+## Experiment standards (from ml-experiment-standards / geo-deep-learning audit)
+- Every run records config, seed, git commit, train/val gap and min train–val distance (km). Block size (0.5° ≈ 45 km) must exceed the residual autocorrelation range; check it with a variogram of the residuals before the final matrix.
+- Headline metric is GSVS17 STD with spread across seeds (mean ± std over seeds 0–2). If a PINN–DDN gap is below the across-seed std, write "no clear difference".
+- Baselines always reported: REFB-only, classical models, DDN. A neural model that does not beat REFB-only is a data/physics problem, not a reason to tune on GSVS17.
+- Never fit normalisation or scales on validation/GSVS17 data; α_g is the training residual std only.
+- Report error maps (GSVS17 residual vs location) and the train/val curve per run.
