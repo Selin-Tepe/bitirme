@@ -87,3 +87,16 @@ def test_point_below_flat_reference_surface_gets_continuation_correction():
     assert gz[0] == pytest.approx(expected, rel=0.03)
     gz_above, _ = m.effects([37.0 + c], [253.0 + c], [1050.0], height="orthometric")
     assert gz_above[0] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_continuation_plate_does_not_leak_into_potential():
+    """Regression: the continuation correction must not add the (radius-dependent, metre-scale) plate potential."""
+    n = 20 * 40 + 1
+    z = np.full((n, n), 1000.0, dtype=np.float32)
+    c = 400 / 1200.0
+    vs = []
+    for rf in (6000, 10000):
+        m = RtmModel(z, 37.0, 253.0, 1 / 1200.0, RtmConfig(ref_window_arcmin=5.0, r_near_m=1000, r_mid_m=4000, r_far_m=rf))
+        _, v = m.effects([37.0 + c], [253.0 + c], [950.0], height="orthometric")
+        vs.append(v[0])
+    assert abs(vs[0]) < 0.5 and abs(vs[1]) < 0.5       # m^2/s^2 (~5 cm); was tens before the fix

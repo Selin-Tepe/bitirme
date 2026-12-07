@@ -18,10 +18,12 @@ from .physics import gravity_terms_rhat, potential_derivatives
 DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fourier_features=64,
                 output_scale=10.0,            # m^2/s^2: typical size of the residual potential
                 w_g=1.0, w_d=1.0, w_L=1.0,    # PINN. DDN: w_L = 0 (everything else identical)
-                alpha_L=1e-8,                 # 1/s^2 (10 Eotvos): scale of the Laplacian residual
+                w_T=0.0, alpha_T=3.0,         # prior on T itself: mean((T/alpha_T)^2) at collocation points. alpha_T = gamma*0.3 m,
+                                              # the a-priori size of the residual geoid after REFB+RTM (NOT fitted on GSVS17)
+                alpha_L=1e-8,               # 1/s^2 (10 Eotvos): scale of the Laplacian residual
                 lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
                 n_colloc=2048, resample_every=200, val_every=100, patience=12,
-                dtype="float32", seed=0)
+                dtype="float32", seed=0, min_steps=3000)
 
 
 @dataclass
@@ -32,6 +34,7 @@ class TrainResult:
     best_step: int = -1
     train_misfit: float = float("nan")      # data misfit on ALL training points at the best weights
     val_misfit: float = float("nan")
+    val_zero: float = float("nan")          # validation misfit of T=0 (REFB+RTM baseline); best < this = real gain
     gap: float = float("nan")               # val / train (1 = no generalisation gap)
     wall_s: float = 0.0
     gpu_mem_mb: float = 0.0
@@ -83,11 +86,12 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     use_phys = c["w_L"] > 0
     h_lo = region["h_lo"]
     res = TrainResult(state={}, cfg=c)
-    best, bad, colloc = float("inf"), 0, None
+    best, bad, colloc, tr_sub = float("inf"), 0, None, None
     if device != "cpu" and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     n_tr = len(tr["y"])
+    res.val_zero = _misfit(model, va, scale)                 # network outputs T=0 here: the REFB+RTM baseline
 
     def draw_colloc():
         n = c["n_colloc"]
@@ -111,6 +115,10 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
             _, _, lap = potential_derivatives(model, colloc, laplacian=True)
             loss_L = ((lap / c["alpha_L"]) ** 2).mean()
             loss = loss + c["w_L"] * loss_L
+        if c["w_T"] > 0:                                     # gravity only sees gradients of T: this closes the null space
+            if colloc is None or step % c["resample_every"] == 1:
+                colloc = draw_colloc()
+            loss = loss + c["w_T"] * ((model(colloc).reshape(-1) / c["alpha_T"]) ** 2).mean()
         if not torch.isfinite(loss):
             res.failed = True
             if log:
@@ -121,8 +129,13 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         opt.step(); sched.step()
         if step % c["val_every"] == 0 or step == c["steps"]:
             v = _misfit(model, va, scale)
+            if tr_sub is None:
+                _g = torch.Generator().manual_seed(0)
+                _i = torch.randperm(n_tr, generator=_g)[:20000].to(device)
+                tr_sub = {k: t[_i] for k, t in tr.items()}
+            v_tr = _misfit(model, tr_sub, scale)
             res.history.append(dict(step=step, loss=float(loss.detach()), loss_g=float(loss_g.detach()),
-                                    loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, lr=sched.get_last_lr()[0]))
+                                    loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, train_misfit=v_tr, lr=sched.get_last_lr()[0]))
             if log and (step % (c["val_every"] * 10) == 0):
                 log(f"step {step}: loss {float(loss.detach()):.4f}  val {v:.4f}")
             if v < best:
@@ -130,7 +143,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 res.state = copy.deepcopy({k: t.detach().cpu() for k, t in model.state_dict().items()})
             else:
                 bad += 1
-                if bad >= c["patience"]:
+                if bad >= c["patience"] and step >= c["min_steps"]:
                     res.stopped_early = True
                     break
     res.wall_s = time.time() - t0

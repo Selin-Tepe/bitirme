@@ -11,9 +11,16 @@ SLOPE_BINS_KM = [0, 1, 2, 5, 10, 20, 50, 100, 200, 500]
 
 
 def git_commit():
+    """Short commit hash of the repo (+ '-dirty' if tracked files are modified). Works from any cwd and
+    finds Git for Windows even when it is not on PATH."""
+    import shutil
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    exe = shutil.which("git") or r"C:\Program Files\Git\cmd\git.exe"
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"],
-                                       stderr=subprocess.DEVNULL, text=True).strip()
+        run = lambda *a: subprocess.check_output([exe, *a], cwd=root, stderr=subprocess.DEVNULL, text=True).strip()
+        h = run("rev-parse", "--short", "HEAD")
+        return h + ("-dirty" if run("status", "--porcelain", "--untracked-files=no") else "")
     except Exception:
         return "unknown"
 
