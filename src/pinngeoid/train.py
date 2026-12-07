@@ -23,7 +23,8 @@ DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fou
                 alpha_L=1e-8,               # 1/s^2 (10 Eotvos): scale of the Laplacian residual
                 lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
                 n_colloc=2048, resample_every=200, val_every=100, patience=12,
-                dtype="float32", seed=0, min_steps=3000)
+                dtype="float32", seed=0, min_steps=3000,
+                weight_decay=0.0)             # decay towards the INITIAL weights, i.e. towards T = 0
 
 
 @dataclass
@@ -127,6 +128,10 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         opt.zero_grad(set_to_none=True); loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
         opt.step(); sched.step()
+        if c["weight_decay"] > 0:                            # plain decay to 0 would pull T towards -net0, not 0
+            with torch.no_grad():
+                for p, p0 in zip(model.net.parameters(), model.net0.parameters()):
+                    p.lerp_(p0, sched.get_last_lr()[0] * c["weight_decay"])
         if step % c["val_every"] == 0 or step == c["steps"]:
             v = _misfit(model, va, scale)
             if tr_sub is None:

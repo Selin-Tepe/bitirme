@@ -43,6 +43,9 @@ def main():
     ap.add_argument("--alpha-t", type=float, default=None, help="a-priori scale of T in m^2/s^2 (default 3 = gamma*0.3 m)")
     ap.add_argument("--sigma-out", type=float, default=None, help="output_scale of the potential (m^2/s^2)")
     ap.add_argument("--fourier-features", type=int, default=None)
+    for flag, typ in (("--weight-decay", float), ("--hidden", int), ("--layers", int),
+                      ("--val-every", int), ("--min-steps", int), ("--patience", int)):
+        ap.add_argument(flag, type=typ, default=None)
     ap.add_argument("--tag", default="", help="free label appended to the run name")
     ap.add_argument("--device", default=None)
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
@@ -80,6 +83,9 @@ def main():
         cfg["output_scale"] = a.sigma_out
     if a.fourier_features is not None:
         cfg["fourier_features"] = a.fourier_features
+    for k in ("weight_decay", "hidden", "layers", "val_every", "min_steps", "patience"):
+        if getattr(a, k) is not None:
+            cfg[k] = getattr(a, k)
     if a.block_deg is not None:
         rc["split"]["block_deg"] = a.block_deg
     if a.tune and a.out == str(ROOT / "outputs"):

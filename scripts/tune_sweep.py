@@ -41,6 +41,30 @@ STAGES = {
           ("A_lr1e3_wl1", ["--arch", "A", "--steps", "6000", "--lr", "1e-3", "--w-l", "1"])],
 }
 
+# D: fair DDN-vs-PINN grid at n=1000. Same options for both modes; selection on validation only.
+_D = ["--n-terrestrial", "1000", "--steps", "6000", "--lr", "1e-3", "--val-every", "20",
+      "--min-steps", "2000", "--patience", "50"]
+STAGES["D"] = [(f"{m}_{arch}_{tag}", [*_D, "--mode", m, "--arch", arch, *extra])
+               for m in ("ddn", "pinn") for arch in ("A", "C")
+               for tag, extra in (("plain", []), ("wT1", ["--w-t", "1"]), ("wd1", ["--weight-decay", "1"]),
+                                  ("wd10", ["--weight-decay", "10"]), ("small", ["--hidden", "32", "--layers", "3"]),
+                                  ("lr1e4", ["--lr", "1e-4"]))]
+
+# E: sparse-data comparison, best config per mode from stage D (validation), seeds 0-2.
+STAGES["E"] = [(f"E_{m}_n{n}_s{s}", [*_D, "--mode", m, "--arch", "A", *extra, "--n-terrestrial", str(n), "--seed", str(s)])
+               for n in (500, 1000, 2000, 4000) for s in (0, 1, 2)
+               for m, extra in (("ddn", ["--w-t", "1"]), ("pinn", []))]
+
+# F: stage E again with the T prior on the PINN too. G: w_T sweep for both modes. H: all terrestrial data.
+def _job(prefix, m, n, s, wt):
+    return (f"{prefix}_{m}_n{n}_s{s}_wt{wt}", [*_D, "--mode", m, "--arch", "A", "--w-t", str(wt),
+                                             "--n-terrestrial", str(n), "--seed", str(s)])
+
+
+STAGES["F"] = [_job("F", "pinn", n, s, 1) for n in (500, 1000, 2000, 4000) for s in (0, 1, 2)]
+STAGES["G"] = [_job("G", m, 1000, 0, wt) for wt in (0.1, 0.3, 3) for m in ("ddn", "pinn")]
+STAGES["H"] = [_job("H", m, 0, s, 1) for s in (0, 1, 2) for m in ("ddn", "pinn")]
+
 
 def main():
     ap = argparse.ArgumentParser()
