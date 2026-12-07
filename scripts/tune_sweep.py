@@ -25,6 +25,20 @@ STAGES = {
           ("sig4", ["--arch", "C", "--sigma", "4"]),
           ("so1", ["--arch", "C", "--sigma", "2", "--sigma-out", "1"]),
           ("archA", ["--arch", "A"])],
+    # B: stage A showed the smooth plain MLP (A) and low Fourier scale win on validation -> longer runs,
+    # Laplace weight, airborne weight, lower sigma. Later arguments override COMMON (argparse: last wins).
+    "B": [("A_long", ["--arch", "A", "--steps", "6000"]),
+          ("A_wl100", ["--arch", "A", "--steps", "6000", "--w-l", "100"]),
+          ("A_wl10000", ["--arch", "A", "--steps", "6000", "--w-l", "10000"]),
+          ("A_wd4", ["--arch", "A", "--steps", "6000", "--w-d", "4"]),
+          ("A_lr1e3", ["--arch", "A", "--steps", "6000", "--lr", "1e-3"]),
+          ("C_sig05", ["--arch", "C", "--sigma", "0.5", "--steps", "6000"]),
+          ("C_sig025", ["--arch", "C", "--sigma", "0.25", "--steps", "6000"])],
+    # C: stage B best (A, lr 1e-3) was still improving at step 6000 -> longer / higher lr; DDN for honesty
+    "C": [("A_lr1e3_12k", ["--arch", "A", "--steps", "12000", "--lr", "1e-3"]),
+          ("A_lr3e3_6k", ["--arch", "A", "--steps", "6000", "--lr", "3e-3"]),
+          ("A_lr3e3_12k", ["--arch", "A", "--steps", "12000", "--lr", "3e-3"]),
+          ("A_lr1e3_wl1", ["--arch", "A", "--steps", "6000", "--lr", "1e-3", "--w-l", "1"])],
 }
 
 
