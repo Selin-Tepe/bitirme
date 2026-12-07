@@ -35,6 +35,13 @@ def main():
     ap.add_argument("--cell-deg", type=float, default=0.05, help="average points per cell before training (0 = off)")
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--w-l", type=float, default=None)
+    ap.add_argument("--tune", action="store_true",
+                    help="tuning run: validation only. GSVS17 is NOT read or scored; results go to outputs/tune/")
+    ap.add_argument("--block-deg", type=float, default=None, help="validation block size (default from region yaml)")
+    ap.add_argument("--w-d", type=float, default=None, help="weight of the airborne (disturbance) data term")
+    ap.add_argument("--sigma-out", type=float, default=None, help="output_scale of the potential (m^2/s^2)")
+    ap.add_argument("--fourier-features", type=int, default=None)
+    ap.add_argument("--tag", default="", help="free label appended to the run name")
     ap.add_argument("--device", default=None)
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
     ap.add_argument("--raw", default=str(ROOT / "data" / "raw"))
@@ -61,13 +68,26 @@ def main():
     if a.arch == "C":
         cfg["fourier_sigma"] = a.sigma
     cfg["w_L"] = 0.0 if a.mode == "ddn" else (a.w_l if a.w_l is not None else cfg["w_L"])
+    if a.w_d is not None:
+        cfg["w_d"] = a.w_d
+    if a.sigma_out is not None:
+        cfg["output_scale"] = a.sigma_out
+    if a.fourier_features is not None:
+        cfg["fourier_features"] = a.fourier_features
+    if a.block_deg is not None:
+        rc["split"]["block_deg"] = a.block_deg
+    if a.tune and a.out == str(ROOT / "outputs"):
+        a.out = str(ROOT / "outputs" / "tune")
     if device == "mps":
         cfg["dtype"] = "float32"                           # MPS has no float64
     from pinngeoid.train import DEFAULTS
     ident = dict(cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
-    name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "")
+    name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
+           + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
+           + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
+           + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
@@ -95,7 +115,7 @@ def main():
     z = np.load(proc / "dem_ceiling.npz")
     region = dict(**region_geometry(rc), lat=tuple(rc["lat"]), lon=tuple(rc["lon"]),
                   h_lo=TerrainCeiling(z["lat"], z["lon"], z["z"]), h_hi=rc["collocation"]["h_hi"])
-    gsvs = read_gsvs17(Path(a.raw) / rc["raw_files"]["gsvs17"])   # load now: fail before hours of training, not after
+    gsvs = None if a.tune else read_gsvs17(Path(a.raw) / rc["raw_files"]["gsvs17"])   # load now: fail early; --tune never touches GSVS17
     res, model = train(obs_tr, obs_va, region, cfg, device=device, log=print)
     status = "failed" if res.failed or not res.state else "ok"
 
@@ -104,8 +124,15 @@ def main():
                train_misfit=res.train_misfit, val_misfit=res.val_misfit, gap=res.gap, best_step=res.best_step,
                stopped_early=res.stopped_early, wall_s=res.wall_s,
                gpu_mem_mb=device_mem_mb(device), n_params=sum(p.numel() for p in model.parameters()),
-               device=device, min_train_val_km=min_tv_km, n_val=len(obs_va))
-    if status == "ok":
+               device=device, min_train_val_km=min_tv_km, n_val=len(obs_va),
+               val_zero=res.val_zero, val_gain=(1 - res.val_misfit / res.val_zero) if res.state else float("nan"),
+               block_deg=rc["split"]["block_deg"], w_d=cfg["w_d"], output_scale=cfg["output_scale"],
+               fourier_features=cfg["fourier_features"], lr=cfg["lr"], w_L=cfg["w_L"], tune=a.tune,
+               commit=__import__("pinngeoid.evaluate", fromlist=["git_commit"]).git_commit())
+    if a.tune:
+        print(f"{name}: [tune, GSVS17 not used] val misfit {res.val_misfit:.4f} vs zero-model {res.val_zero:.4f} "
+              f"(gain {100 * row['val_gain']:.1f}%) | train {res.train_misfit:.4f} gap {res.gap:.2f} | best step {res.best_step} | {res.wall_s:.0f} s")
+    elif status == "ok":
         field = RefbField.load(proc / "refb_levels.npz")
         rz = pd.read_parquet(proc / "gsvs17_rtm_zeta.parquet")
         pred = NetPredictor(build_model(res, region, device), region["centre"], field, name=name, device=device,

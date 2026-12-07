@@ -32,6 +32,7 @@ class TrainResult:
     best_step: int = -1
     train_misfit: float = float("nan")      # data misfit on ALL training points at the best weights
     val_misfit: float = float("nan")
+    val_zero: float = float("nan")          # validation misfit of T=0 (REFB+RTM baseline); best < this = real gain
     gap: float = float("nan")               # val / train (1 = no generalisation gap)
     wall_s: float = 0.0
     gpu_mem_mb: float = 0.0
@@ -88,6 +89,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     n_tr = len(tr["y"])
+    res.val_zero = _misfit(model, va, scale)                 # network outputs T=0 here: the REFB+RTM baseline
 
     def draw_colloc():
         n = c["n_colloc"]
