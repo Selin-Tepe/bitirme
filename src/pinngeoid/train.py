@@ -18,7 +18,9 @@ from .physics import gravity_terms_rhat, potential_derivatives
 DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fourier_features=64,
                 output_scale=10.0,            # m^2/s^2: typical size of the residual potential
                 w_g=1.0, w_d=1.0, w_L=1.0,    # PINN. DDN: w_L = 0 (everything else identical)
-                alpha_L=1e-8,                 # 1/s^2 (10 Eotvos): scale of the Laplacian residual
+                w_T=0.0, alpha_T=3.0,         # prior on T itself: mean((T/alpha_T)^2) at collocation points. alpha_T = gamma*0.3 m,
+                                              # the a-priori size of the residual geoid after REFB+RTM (NOT fitted on GSVS17)
+                alpha_L=1e-8,               # 1/s^2 (10 Eotvos): scale of the Laplacian residual
                 lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
                 n_colloc=2048, resample_every=200, val_every=100, patience=12,
                 dtype="float32", seed=0, min_steps=3000)
@@ -113,6 +115,10 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
             _, _, lap = potential_derivatives(model, colloc, laplacian=True)
             loss_L = ((lap / c["alpha_L"]) ** 2).mean()
             loss = loss + c["w_L"] * loss_L
+        if c["w_T"] > 0:                                     # gravity only sees gradients of T: this closes the null space
+            if colloc is None or step % c["resample_every"] == 1:
+                colloc = draw_colloc()
+            loss = loss + c["w_T"] * ((model(colloc).reshape(-1) / c["alpha_T"]) ** 2).mean()
         if not torch.isfinite(loss):
             res.failed = True
             if log:

@@ -39,6 +39,8 @@ def main():
                     help="tuning run: validation only. GSVS17 is NOT read or scored; results go to outputs/tune/")
     ap.add_argument("--block-deg", type=float, default=None, help="validation block size (default from region yaml)")
     ap.add_argument("--w-d", type=float, default=None, help="weight of the airborne (disturbance) data term")
+    ap.add_argument("--w-t", type=float, default=None, help="weight of the prior on T (null-space regulariser)")
+    ap.add_argument("--alpha-t", type=float, default=None, help="a-priori scale of T in m^2/s^2 (default 3 = gamma*0.3 m)")
     ap.add_argument("--sigma-out", type=float, default=None, help="output_scale of the potential (m^2/s^2)")
     ap.add_argument("--fourier-features", type=int, default=None)
     ap.add_argument("--tag", default="", help="free label appended to the run name")
@@ -70,6 +72,10 @@ def main():
     cfg["w_L"] = 0.0 if a.mode == "ddn" else (a.w_l if a.w_l is not None else cfg["w_L"])
     if a.w_d is not None:
         cfg["w_d"] = a.w_d
+    if a.w_t is not None:
+        cfg["w_T"] = a.w_t
+    if a.alpha_t is not None:
+        cfg["alpha_T"] = a.alpha_t
     if a.sigma_out is not None:
         cfg["output_scale"] = a.sigma_out
     if a.fourier_features is not None:
@@ -87,7 +93,7 @@ def main():
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
            + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
            + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
-           + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
+           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
@@ -127,9 +133,11 @@ def main():
                device=device, min_train_val_km=min_tv_km, n_val=len(obs_va),
                val_zero=res.val_zero, val_gain=(1 - res.val_misfit / res.val_zero) if res.state else float("nan"),
                block_deg=rc["split"]["block_deg"], w_d=cfg["w_d"], output_scale=cfg["output_scale"],
-               fourier_features=cfg["fourier_features"], lr=cfg["lr"], w_L=cfg["w_L"], tune=a.tune,
+               fourier_features=cfg["fourier_features"], lr=cfg["lr"], w_T=ident["cfg"]["w_T"], alpha_T=ident["cfg"]["alpha_T"], w_L=cfg["w_L"], tune=a.tune,
                commit=__import__("pinngeoid.evaluate", fromlist=["git_commit"]).git_commit())
     if a.tune:
+        if res.state:
+            torch.save(res.state, rdir / "model.pt")      # for the T-drift diagnostic (no GSVS17 involved)
         print(f"{name}: [tune, GSVS17 not used] val misfit {res.val_misfit:.4f} vs zero-model {res.val_zero:.4f} "
               f"(gain {100 * row['val_gain']:.1f}%) | train {res.train_misfit:.4f} gap {res.gap:.2f} | best step {res.best_step} | {res.wall_s:.0f} s")
     elif status == "ok":
