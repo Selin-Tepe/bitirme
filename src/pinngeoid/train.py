@@ -41,6 +41,7 @@ class TrainResult:
     gpu_mem_mb: float = 0.0
     stopped_early: bool = False
     failed: bool = False
+    bias: float = 0.0                       # fitted offset of the terrestrial anomalies [m/s^2] (fit_bias=1)
 
 
 def _prep(df, centre, dtype, device):
@@ -53,19 +54,19 @@ def _prep(df, centre, dtype, device):
                 terr=torch.as_tensor((df["kind"] == "terrestrial").to_numpy(), device=device))
 
 
-def _data_residuals(model, d, idx):
+def _data_residuals(model, d, idx, offset=0.0):
     t, g, _ = potential_derivatives(model, d["rel"][idx], laplacian=False)
     dist, anom = gravity_terms_rhat(t, g, d["rhat"][idx], d["r"][idx])
-    pred = torch.where(d["terr"][idx], anom, dist)
+    pred = torch.where(d["terr"][idx], anom + offset, dist)
     return pred - d["y"][idx]
 
 
-def _misfit(model, d, scale, chunk=20000):
+def _misfit(model, d, scale, chunk=20000, offset=0.0):
     """RMS of the normalised data residual over the whole set (a number comparable between sets)."""
     n = len(d["y"]); acc = 0.0
     for i in range(0, n, chunk):
         idx = torch.arange(i, min(n, i + chunk), device=d["y"].device)
-        acc += float(((_data_residuals(model, d, idx) / scale) ** 2).sum().detach())
+        acc += float(((_data_residuals(model, d, idx, offset) / scale) ** 2).sum().detach())
     return (acc / n) ** 0.5
 
 
@@ -120,7 +121,13 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         with torch.no_grad():
             model.feat_grid.copy_(torch.as_tensor(G))
         model.feat_grid.requires_grad_(False)
-    opt = torch.optim.AdamW(model.parameters(), lr=c["lr"], weight_decay=0.0)
+    # constant offset of the terrestrial anomalies, in units of the data scale (kept at 0 unless fit_bias)
+    b = torch.zeros((), dtype=dtype, device=device, requires_grad=bool(c.get("fit_bias", 0)))
+    offset = lambda: b * scale
+    groups = [dict(params=list(model.parameters()))]
+    if c.get("fit_bias", 0):
+        groups.append(dict(params=[b], lr=10 * c["lr"]))           # one scalar: Adam moves ~lr per step, so go faster
+    opt = torch.optim.AdamW(groups, lr=c["lr"], weight_decay=0.0)
     gamma = (c["lr_final"] / c["lr"]) ** (1.0 / max(1, c["steps"]))
     sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma)
     use_phys = c["w_L"] > 0
@@ -144,7 +151,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
 
     for step in range(1, c["steps"] + 1):
         idx = torch.randint(0, n_tr, (min(c["batch"], n_tr),), device=device)
-        r_ = _data_residuals(model, tr, idx) / scale
+        r_ = _data_residuals(model, tr, idx, offset()) / scale
         is_t = tr["terr"][idx]
         loss_g = (r_[is_t] ** 2).mean() if is_t.any() else r_.new_zeros(())
         loss_d = (r_[~is_t] ** 2).mean() if (~is_t).any() else r_.new_zeros(())
@@ -186,18 +193,19 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 for p, p0 in zip(model.net.parameters(), model.net0.parameters()):
                     p.lerp_(p0, sched.get_last_lr()[0] * c["weight_decay"])
         if step % c["val_every"] == 0 or step == c["steps"]:
-            v = _misfit(model, va, scale)
+            v = _misfit(model, va, scale, offset=offset().detach())
             if tr_sub is None:
                 _g = torch.Generator().manual_seed(0)
                 _i = torch.randperm(n_tr, generator=_g)[:20000].to(device)
                 tr_sub = {k: t[_i] for k, t in tr.items()}
-            v_tr = _misfit(model, tr_sub, scale)
+            v_tr = _misfit(model, tr_sub, scale, offset=offset().detach())
             res.history.append(dict(step=step, loss=float(loss.detach()), loss_g=float(loss_g.detach()),
                                     loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, train_misfit=v_tr, lr=sched.get_last_lr()[0]))
             if log and (step % (c["val_every"] * 10) == 0):
                 log(f"step {step}: loss {float(loss.detach()):.4f}  val {v:.4f}")
             if v < best:
                 best, bad, res.best_step = v, 0, step
+                res.bias = float(offset().detach())
                 res.state = copy.deepcopy({k: t.detach().cpu() for k, t in model.state_dict().items()})
             else:
                 bad += 1
@@ -212,7 +220,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         opt2 = torch.optim.LBFGS(model.parameters(), lr=1.0, max_iter=20, history_size=50, line_search_fn="strong_wolfe")
         def closure():
             opt2.zero_grad()
-            r2 = _data_residuals(model, tr, fix) / scale
+            r2 = _data_residuals(model, tr, fix, res.bias) / scale
             t2 = tr["terr"][fix]
             l = c["w_g"] * ((r2[t2] ** 2).mean() if t2.any() else 0.0) + c["w_d"] * ((r2[~t2] ** 2).mean() if (~t2).any() else 0.0)
             if use_phys:
@@ -227,7 +235,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 opt2.step(closure)
             except Exception:
                 break
-            v = _misfit(model, va, scale)
+            v = _misfit(model, va, scale, offset=res.bias)
             res.history.append(dict(step=c["steps"] + 20 * (it + 1), val_misfit=v, lbfgs=1))
             if np.isfinite(v) and v < best:
                 best, res.best_step = v, c["steps"] + 20 * (it + 1)
@@ -237,8 +245,8 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         res.gpu_mem_mb = torch.cuda.max_memory_allocated() / 2 ** 20
     if res.state:
         model.load_state_dict(res.state)
-        res.train_misfit = _misfit(model, tr, scale)
-        res.val_misfit = _misfit(model, va, scale)
+        res.train_misfit = _misfit(model, tr, scale, offset=res.bias)
+        res.val_misfit = _misfit(model, va, scale, offset=res.bias)
         res.gap = res.val_misfit / res.train_misfit
     return res, model
 

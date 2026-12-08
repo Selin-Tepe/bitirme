@@ -47,6 +47,7 @@ def main():
                       ("--val-every", int), ("--min-steps", int), ("--patience", int)):
         ap.add_argument(flag, type=typ, default=None)
     ap.add_argument("--local-feat", type=int, default=None, help="1 = terrain, 2 = local gravity mean, 3 = both (extra smooth inputs, training data only)")
+    ap.add_argument("--fit-bias", type=int, default=None, help="1 = fit a constant offset of the terrestrial anomalies")
     ap.add_argument("--adaptive", type=int, default=None, help="1 = gradient-norm balancing of the Laplace / T-prior weights")
     ap.add_argument("--adapt-scale", type=float, default=None)
     ap.add_argument("--lbfgs-iters", type=int, default=None, help="L-BFGS refinement iterations after Adam (kept only if validation improves)")
@@ -90,7 +91,7 @@ def main():
     for k in ("weight_decay", "hidden", "layers", "val_every", "min_steps", "patience"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
-    for k in ("adaptive", "adapt_scale", "lbfgs_iters", "local_feat"):
+    for k in ("adaptive", "adapt_scale", "lbfgs_iters", "local_feat", "fit_bias"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
     if a.block_deg is not None:
@@ -100,13 +101,13 @@ def main():
     if device == "mps":
         cfg["dtype"] = "float32"                           # MPS has no float64
     from pinngeoid.train import DEFAULTS
-    ident = dict(cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
+    ident = dict(**({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
            + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
            + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
-           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
+           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_bias" if a.fit_bias else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
@@ -142,7 +143,8 @@ def main():
     row = dict(run_id=rid, model=name, mode=a.mode, arch=a.arch, seed=a.seed,
                n_points=int((obs_tr["kind"] == "terrestrial").sum()), status=status,
                train_misfit=res.train_misfit, val_misfit=res.val_misfit, gap=res.gap, best_step=res.best_step,
-               stopped_early=res.stopped_early, wall_s=res.wall_s,
+               stopped_early=res.stopped_early, wall_s=res.wall_s, bias_mgal=res.bias * 1e5,
+               processed=Path(a.processed).name,
                gpu_mem_mb=device_mem_mb(device), n_params=sum(p.numel() for p in model.parameters()),
                device=device, min_train_val_km=min_tv_km, n_val=len(obs_va),
                val_zero=res.val_zero, val_gain=(1 - res.val_misfit / res.val_zero) if res.state else float("nan"),

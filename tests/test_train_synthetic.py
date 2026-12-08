@@ -44,6 +44,19 @@ def _region(df):
                 h_lo=1000.0, h_hi=6500.0)
 
 
+def test_fit_bias_recovers_a_constant_offset_of_terrestrial_data():
+    # The situation of the real data: a negligible residual field but an offset of the terrestrial anomalies.
+    # A bias and a level of T are only separable through the prior on T (gravity sees the level as -2T/r).
+    _, df = _world()
+    df["res"] = np.where(df["kind"] == "terrestrial", 3e-5, 0.0)       # 3 mGal offset, terrestrial only
+    tr, va = spatial_block_split(df, 1.0, 0.25, seed=1)
+    cfg = dict(hidden=48, layers=3, steps=2500, batch=512, n_colloc=256, val_every=100, patience=8,
+               lr=3e-3, lr_final=1e-4, w_L=0.0, w_T=1.0, dtype="float64", seed=0, output_scale=10.0, fit_bias=1)
+    torch.set_default_dtype(torch.float64)
+    res, _ = train(tr, va, _region(df), cfg)
+    assert res.bias == pytest.approx(3e-5, rel=0.2)
+
+
 @pytest.mark.parametrize("w_L", [0.0, 1.0])
 def test_recovers_synthetic_field_and_reports_gap(w_L):
     g, df = _world()
