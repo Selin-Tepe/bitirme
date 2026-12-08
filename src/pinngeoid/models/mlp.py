@@ -62,11 +62,14 @@ class PotentialNet(nn.Module):
         lat_c = torch.asin(a[:, 2] / r)
         lat = torch.rad2deg(lat_c + 0.00669438 * torch.sin(lat_c) * torch.cos(lat_c))   # geocentric -> geodetic
         lon = torch.rad2deg(torch.atan2(a[:, 1], a[:, 0])) % 360.0
-        gy = 2 * (lat - self.feat_box[0]) / (self.feat_box[1] - self.feat_box[0]) - 1
-        gx = 2 * (lon - self.feat_box[2]) / (self.feat_box[3] - self.feat_box[2]) - 1
-        g = torch.stack([gx, gy], dim=1).to(self.feat_grid.dtype)[None, :, None, :]
-        f = torch.nn.functional.grid_sample(self.feat_grid[None], g, mode="bilinear", padding_mode="border", align_corners=True)
-        return f[0, :, :, 0].T
+        H, W = self.feat_grid.shape[1:]
+        fy = ((lat - self.feat_box[0]) / (self.feat_box[1] - self.feat_box[0]) * (H - 1)).clamp(0, H - 1 - 1e-6)
+        fx = ((lon - self.feat_box[2]) / (self.feat_box[3] - self.feat_box[2]) * (W - 1)).clamp(0, W - 1 - 1e-6)
+        i0 = fy.detach().floor().long(); j0 = fx.detach().floor().long()
+        wy = (fy - i0).to(self.feat_grid.dtype)[:, None]; wx = (fx - j0).to(self.feat_grid.dtype)[:, None]
+        G = self.feat_grid.permute(1, 2, 0)                      # [H, W, C]; manual bilinear (grid_sample has no double backward)
+        return ((1 - wy) * (1 - wx) * G[i0, j0] + (1 - wy) * wx * G[i0, j0 + 1]
+                + wy * (1 - wx) * G[i0 + 1, j0] + wy * wx * G[i0 + 1, j0 + 1])
 
     def forward(self, xyz):
         u = (xyz - self.centre) / self.span
