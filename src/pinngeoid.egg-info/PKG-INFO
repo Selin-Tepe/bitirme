@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: pinngeoid
+Version: 0.1.0
+Summary: PINN-based (quasi)geoid modelling in the Colorado 1 cm geoid experiment area
+Requires-Python: >=3.10

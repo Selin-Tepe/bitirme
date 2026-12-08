@@ -46,6 +46,9 @@ def main():
     for flag, typ in (("--weight-decay", float), ("--hidden", int), ("--layers", int),
                       ("--val-every", int), ("--min-steps", int), ("--patience", int)):
         ap.add_argument(flag, type=typ, default=None)
+    ap.add_argument("--adaptive", type=int, default=None, help="1 = gradient-norm balancing of the Laplace / T-prior weights")
+    ap.add_argument("--adapt-scale", type=float, default=None)
+    ap.add_argument("--lbfgs-iters", type=int, default=None, help="L-BFGS refinement iterations after Adam (kept only if validation improves)")
     ap.add_argument("--tag", default="", help="free label appended to the run name")
     ap.add_argument("--device", default=None)
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
@@ -86,6 +89,9 @@ def main():
     for k in ("weight_decay", "hidden", "layers", "val_every", "min_steps", "patience"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
+    for k in ("adaptive", "adapt_scale", "lbfgs_iters"):
+        if getattr(a, k) is not None:
+            cfg[k] = getattr(a, k)
     if a.block_deg is not None:
         rc["split"]["block_deg"] = a.block_deg
     if a.tune and a.out == str(ROOT / "outputs"):
@@ -99,7 +105,7 @@ def main():
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
            + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
            + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
-           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
+           + (f"_wT{a.w_t:g}" if a.w_t else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")

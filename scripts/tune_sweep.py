@@ -65,6 +65,15 @@ STAGES["F"] = [_job("F", "pinn", n, s, 1) for n in (500, 1000, 2000, 4000) for s
 STAGES["G"] = [_job("G", m, 1000, 0, wt) for wt in (0.1, 0.3, 3) for m in ("ddn", "pinn")]
 STAGES["H"] = [_job("H", m, 0, s, 1) for s in (0, 1, 2) for m in ("ddn", "pinn")]
 
+# I: plateau-breaking trials at n=1000, seed 0 (validation only). Base = best per mode from stage E.
+_I = {"ddn": ["--w-t", "1"], "pinn": []}
+STAGES["I"] = [(f"I_{m}_{tag}", [*_D, "--mode", m, "--arch", "A", *_I[m], *extra])
+               for m in ("ddn", "pinn")
+               for tag, extra in (("lbfgs200", ["--lbfgs-iters", "200"]),
+                                  ("adapt", ["--adaptive", "1", "--w-t", "1"]),
+                                  ("adapt_lbfgs", ["--adaptive", "1", "--w-t", "1", "--lbfgs-iters", "200"]),
+                                  ("wide256", ["--hidden", "256", "--layers", "4"]))]
+
 
 def main():
     ap = argparse.ArgumentParser()

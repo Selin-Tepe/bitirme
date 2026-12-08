@@ -85,6 +85,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     gamma = (c["lr_final"] / c["lr"]) ** (1.0 / max(1, c["steps"]))
     sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma)
     use_phys = c["w_L"] > 0
+    lam = {"w_L": float(c["w_L"]), "w_T": float(c["w_T"])}   # effective weights (adaptive weighting updates them)
     h_lo = region["h_lo"]
     res = TrainResult(state={}, cfg=c)
     best, bad, colloc, tr_sub = float("inf"), 0, None, None
@@ -109,17 +110,30 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         loss_g = (r_[is_t] ** 2).mean() if is_t.any() else r_.new_zeros(())
         loss_d = (r_[~is_t] ** 2).mean() if (~is_t).any() else r_.new_zeros(())
         loss = c["w_g"] * loss_g + c["w_d"] * loss_d
-        loss_L = r_.new_zeros(())
+        loss_L = r_.new_zeros(()); loss_T = r_.new_zeros(())
         if use_phys:
             if colloc is None or step % c["resample_every"] == 1:
                 colloc = draw_colloc()
             _, _, lap = potential_derivatives(model, colloc, laplacian=True)
             loss_L = ((lap / c["alpha_L"]) ** 2).mean()
-            loss = loss + c["w_L"] * loss_L
+            loss = loss + lam["w_L"] * loss_L
         if c["w_T"] > 0:                                     # gravity only sees gradients of T: this closes the null space
             if colloc is None or step % c["resample_every"] == 1:
                 colloc = draw_colloc()
-            loss = loss + c["w_T"] * ((model(colloc).reshape(-1) / c["alpha_T"]) ** 2).mean()
+            loss_T = ((model(colloc).reshape(-1) / c["alpha_T"]) ** 2).mean()
+            loss = loss + lam["w_T"] * loss_T
+        if c.get("adaptive", 0) and (use_phys or c["w_T"] > 0) and step % c.get("adapt_every", 100) == 1:
+            # gradient-norm balancing (Wang et al. 2021): physics / prior weights follow max|grad data| / mean|grad term|
+            params = [p_ for p_ in model.parameters() if p_.requires_grad]
+            def _gn(term):
+                gs = torch.autograd.grad(term, params, retain_graph=True, allow_unused=True)
+                return torch.cat([g_.reshape(-1).abs() for g_ in gs if g_ is not None])
+            gd = _gn(c["w_g"] * loss_g + c["w_d"] * loss_d)
+            for key, term in (("w_L", loss_L if use_phys else None), ("w_T", loss_T if c["w_T"] > 0 else None)):
+                if term is not None and term.requires_grad:
+                    gt = _gn(term)
+                    lam_hat = float(gd.max() / (gt.mean() + 1e-12)) * c.get("adapt_scale", 1.0)
+                    lam[key] = 0.9 * lam[key] + 0.1 * lam_hat
         if not torch.isfinite(loss):
             res.failed = True
             if log:
@@ -151,6 +165,34 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 if bad >= c["patience"] and step >= c["min_steps"]:
                     res.stopped_early = True
                     break
+    if c.get("lbfgs_iters", 0) and res.state and not res.failed:
+        # second-order refinement from the best Adam weights; kept only if the validation misfit improves
+        model.load_state_dict(res.state)
+        fix = torch.randperm(n_tr, generator=torch.Generator().manual_seed(1))[:20000].to(device)
+        colloc_f = draw_colloc() if (use_phys or c["w_T"] > 0) else None
+        opt2 = torch.optim.LBFGS(model.parameters(), lr=1.0, max_iter=20, history_size=50, line_search_fn="strong_wolfe")
+        def closure():
+            opt2.zero_grad()
+            r2 = _data_residuals(model, tr, fix) / scale
+            t2 = tr["terr"][fix]
+            l = c["w_g"] * ((r2[t2] ** 2).mean() if t2.any() else 0.0) + c["w_d"] * ((r2[~t2] ** 2).mean() if (~t2).any() else 0.0)
+            if use_phys:
+                _, _, lp = potential_derivatives(model, colloc_f, laplacian=True)
+                l = l + lam["w_L"] * ((lp / c["alpha_L"]) ** 2).mean()
+            if c["w_T"] > 0:
+                l = l + lam["w_T"] * ((model(colloc_f).reshape(-1) / c["alpha_T"]) ** 2).mean()
+            l.backward()
+            return l
+        for it in range(max(1, c["lbfgs_iters"] // 20)):
+            try:
+                opt2.step(closure)
+            except Exception:
+                break
+            v = _misfit(model, va, scale)
+            res.history.append(dict(step=c["steps"] + 20 * (it + 1), val_misfit=v, lbfgs=1))
+            if np.isfinite(v) and v < best:
+                best, res.best_step = v, c["steps"] + 20 * (it + 1)
+                res.state = copy.deepcopy({k: t.detach().cpu() for k, t in model.state_dict().items()})
     res.wall_s = time.time() - t0
     if device != "cpu" and torch.cuda.is_available():
         res.gpu_mem_mb = torch.cuda.max_memory_allocated() / 2 ** 20
