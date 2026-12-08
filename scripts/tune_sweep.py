@@ -86,6 +86,12 @@ STAGES["K"] = [(f"K_{m}_n{n}_lf{lf}_s{s}", [*_D, "--mode", m, "--arch", "A", *_I
 # K1: reduced K (CPU-friendly): n=1000, terrain (1) and both (3)
 STAGES["K1"] = [j for j in STAGES["K"] if "_n1000_" in j[0] and ("_lf1_" in j[0] or "_lf3_" in j[0])]
 
+# FINAL: the one-time GSVS17 evaluation (no --tune). Configs fixed beforehand from VALIDATION only:
+# terrain features (lf1), DDN with w_T=1, PINN without prior, all terrestrial data, seeds 0-2.
+STAGES["FINAL"] = [(f"FINAL_{m}_lf1_s{s}", [*_D, "--mode", m, "--arch", "A", *_I[m], "--n-terrestrial", "0",
+                                          "--seed", str(s), "--local-feat", "1"])
+                   for m in ("ddn", "pinn") for s in range(3)]
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -98,12 +104,13 @@ def main():
 
     def run(job):
         tag, extra = job
-        cmd = [sys.executable, str(ROOT / "scripts" / "train.py"), *COMMON, *extra, "--tag", tag, *(["--device", a.device] if a.device else [])]
+        common = [c for c in COMMON if c != "--tune"] if a.stage == "FINAL" else COMMON
+        cmd = [sys.executable, str(ROOT / "scripts" / "train.py"), *common, *extra, "--tag", tag, *(["--device", a.device] if a.device else [])]
         print(" ".join(cmd), flush=True)
         if a.dry_run:
             return
         out = subprocess.run(cmd, env=env, capture_output=True, text=True)
-        line = [l for l in out.stdout.splitlines() if "[tune" in l or "FAILED" in l or "skipping" in l]
+        line = [l for l in out.stdout.splitlines() if "[tune" in l or "GSVS17 zeta STD" in l or "FAILED" in l or "skipping" in l]
         print(f"[{tag}] " + (line[-1] if line else f"no result line; stderr tail: {out.stderr[-300:]}"), flush=True)
 
     with ThreadPoolExecutor(a.workers) as ex:
