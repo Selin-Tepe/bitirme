@@ -84,12 +84,13 @@ def main():
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--device", default=None)
     a = ap.parse_args()
     env = {**os.environ, "OMP_NUM_THREADS": str(max(1, 6 // a.workers)), "PYTHONIOENCODING": "utf-8"}
 
     def run(job):
         tag, extra = job
-        cmd = [sys.executable, str(ROOT / "scripts" / "train.py"), *COMMON, *extra, "--tag", tag]
+        cmd = [sys.executable, str(ROOT / "scripts" / "train.py"), *COMMON, *extra, "--tag", tag, *(["--device", a.device] if a.device else [])]
         print(" ".join(cmd), flush=True)
         if a.dry_run:
             return
