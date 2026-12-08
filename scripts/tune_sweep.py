@@ -92,6 +92,10 @@ STAGES["FINAL"] = [(f"FINAL_{m}_lf1_s{s}", [*_D, "--mode", m, "--arch", "A", *_I
                                           "--seed", str(s), "--local-feat", "1"])
                    for m in ("ddn", "pinn") for s in range(3)]
 
+# FINAL_PRIOR: post-hoc (decided AFTER the FINAL GSVS17 scores were seen): FINAL PINN with the same T prior as the DDN.
+STAGES["FINAL_PRIOR"] = [(f"FINALprior_pinn_lf1_s{s}", [*_D, "--mode", "pinn", "--arch", "A", "--w-t", "1",
+                          "--n-terrestrial", "0", "--seed", str(s), "--local-feat", "1"]) for s in range(3)]
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -104,7 +108,7 @@ def main():
 
     def run(job):
         tag, extra = job
-        common = [c for c in COMMON if c != "--tune"] if a.stage == "FINAL" else COMMON
+        common = [c for c in COMMON if c != "--tune"] if a.stage.startswith("FINAL") else COMMON
         cmd = [sys.executable, str(ROOT / "scripts" / "train.py"), *common, *extra, "--tag", tag, *(["--device", a.device] if a.device else [])]
         print(" ".join(cmd), flush=True)
         if a.dry_run:
