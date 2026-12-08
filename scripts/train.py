@@ -46,6 +46,7 @@ def main():
     for flag, typ in (("--weight-decay", float), ("--hidden", int), ("--layers", int),
                       ("--val-every", int), ("--min-steps", int), ("--patience", int)):
         ap.add_argument(flag, type=typ, default=None)
+    ap.add_argument("--local-feat", type=int, default=None, help="1 = terrain, 2 = local gravity mean, 3 = both (extra smooth inputs, training data only)")
     ap.add_argument("--adaptive", type=int, default=None, help="1 = gradient-norm balancing of the Laplace / T-prior weights")
     ap.add_argument("--adapt-scale", type=float, default=None)
     ap.add_argument("--lbfgs-iters", type=int, default=None, help="L-BFGS refinement iterations after Adam (kept only if validation improves)")
@@ -89,7 +90,7 @@ def main():
     for k in ("weight_decay", "hidden", "layers", "val_every", "min_steps", "patience"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
-    for k in ("adaptive", "adapt_scale", "lbfgs_iters"):
+    for k in ("adaptive", "adapt_scale", "lbfgs_iters", "local_feat"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
     if a.block_deg is not None:
@@ -105,7 +106,7 @@ def main():
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
            + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
            + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
-           + (f"_wT{a.w_t:g}" if a.w_t else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
+           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
@@ -132,7 +133,8 @@ def main():
 
     z = np.load(proc / "dem_ceiling.npz")
     region = dict(**region_geometry(rc), lat=tuple(rc["lat"]), lon=tuple(rc["lon"]),
-                  h_lo=TerrainCeiling(z["lat"], z["lon"], z["z"]), h_hi=rc["collocation"]["h_hi"])
+                  h_lo=TerrainCeiling(z["lat"], z["lon"], z["z"]), h_hi=rc["collocation"]["h_hi"],
+                  dem=dict(lat=z["lat"], lon=z["lon"], z=z["z"]))
     gsvs = None if a.tune else read_gsvs17(Path(a.raw) / rc["raw_files"]["gsvs17"])   # load now: fail early; --tune never touches GSVS17
     res, model = train(obs_tr, obs_va, region, cfg, device=device, log=print)
     status = "failed" if res.failed or not res.state else "ok"

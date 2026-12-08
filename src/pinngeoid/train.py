@@ -69,6 +69,35 @@ def _misfit(model, d, scale, chunk=20000):
     return (acc / n) ** 0.5
 
 
+def build_features(obs_train, region, mode, dem=None):
+    """Smooth local feature fields on a 0.05 deg grid, from TRAINING data and the DEM only.
+    mode bit 1 = terrain (DEM smoothed at ~6 and ~35 km), bit 2 = local gravity (Gaussian-weighted mean of the training
+    residual gravity at ~17 and ~55 km + data density). Returns (grid [C,H,W] float32, box)."""
+    from scipy.ndimage import gaussian_filter
+    lat0, lat1 = region["lat"]; lon0, lon1 = region["lon"]
+    step = 0.05
+    glat = np.arange(lat0, lat1 + 1e-9, step); glon = np.arange(lon0, lon1 + 1e-9, step)
+    chans = []
+    if mode & 1:
+        from scipy.interpolate import RegularGridInterpolator
+        z = RegularGridInterpolator((dem["lat"], dem["lon"]), dem["z"], bounds_error=False, fill_value=None)
+        Z = z(np.stack(np.meshgrid(glat, glon, indexing="ij"), -1)) / 1000.0
+        for sg in (1.0, 6.0):                              # grid cells of 0.05 deg
+            chans.append(gaussian_filter(Z, sg, mode="nearest"))
+    if mode & 2:
+        W = np.zeros((len(glat), len(glon))); S = np.zeros_like(W)
+        ii = np.clip(np.round((obs_train["lat"].to_numpy() - lat0) / step).astype(int), 0, len(glat) - 1)
+        jj = np.clip(np.round((obs_train["lon"].to_numpy() - lon0) / step).astype(int), 0, len(glon) - 1)
+        np.add.at(W, (ii, jj), 1.0); np.add.at(S, (ii, jj), obs_train["res"].to_numpy() * 1e5)   # mGal
+        for sg in (3.0, 10.0):
+            w = gaussian_filter(W, sg, mode="nearest"); sm = gaussian_filter(S, sg, mode="nearest")
+            chans.append(sm / np.maximum(w, 1e-9) * (w > 1e-6)); 
+            chans.append(np.log1p(w * 100))
+    G = np.stack(chans)
+    G = (G - G.mean((1, 2), keepdims=True)) / (G.std((1, 2), keepdims=True) + 1e-9)
+    return G.astype(np.float32), (lat0, lat1, lon0 + 0.0, lon0 + step * (len(glon) - 1)), (lat0 + step * (len(glat) - 1))
+
+
 def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     """region: dict(centre=[3], span=[3], lat=(lo,hi), lon=(lo,hi), h_lo=callable(lat,lon)->m or float, h_hi=float)."""
     c = {**DEFAULTS, **(cfg or {})}
@@ -77,10 +106,20 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     centre = np.asarray(region["centre"], float)
     tr, va = _prep(obs_train, centre, dtype, device), _prep(obs_val, centre, dtype, device)
     scale = float(obs_train["res"].std())                    # fixed data scale alpha_g, from training data only
+    fkw = {}
+    if c.get("local_feat", 0):
+        G, box, lat_hi = build_features(obs_train, region, int(c["local_feat"]), region.get("dem"))
+        box = (box[0], lat_hi, box[2], box[3])
+        c["feat_shape"], c["feat_box"] = list(G.shape), list(box)
+        fkw = dict(feat_shape=G.shape, feat_box=box, abs_centre=centre)
     model = PotentialNet(np.zeros(3), region["span"], hidden=c["hidden"], layers=c["layers"],
                          activation=c["activation"], fourier_sigma=c["fourier_sigma"],
                          fourier_features=c["fourier_features"], output_scale=c["output_scale"],
-                         seed=c["seed"]).to(device=device, dtype=dtype)
+                         seed=c["seed"], **fkw).to(device=device, dtype=dtype)
+    if fkw:
+        with torch.no_grad():
+            model.feat_grid.copy_(torch.as_tensor(G))
+        model.feat_grid.requires_grad_(False)
     opt = torch.optim.AdamW(model.parameters(), lr=c["lr"], weight_decay=0.0)
     gamma = (c["lr_final"] / c["lr"]) ** (1.0 / max(1, c["steps"]))
     sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma)
@@ -208,6 +247,7 @@ def build_model(result: TrainResult, region, device="cpu"):
     c = result.cfg
     model = PotentialNet(np.zeros(3), region["span"], hidden=c["hidden"], layers=c["layers"],
                          activation=c["activation"], fourier_sigma=c["fourier_sigma"],
-                         fourier_features=c["fourier_features"], output_scale=c["output_scale"], seed=c["seed"])
+                         fourier_features=c["fourier_features"], output_scale=c["output_scale"], seed=c["seed"],
+                         **(dict(feat_shape=c["feat_shape"], feat_box=c["feat_box"], abs_centre=region["centre"]) if c.get("feat_shape") else {}))
     model.load_state_dict(result.state)
     return model.to(device=device, dtype=getattr(torch, c["dtype"])).eval()

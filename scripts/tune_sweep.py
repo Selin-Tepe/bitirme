@@ -78,6 +78,11 @@ STAGES["I"] = [(f"I_{m}_{tag}", [*_D, "--mode", m, "--arch", "A", *_I[m], *extra
 STAGES["J"] = [(f"J_{m}_n1000_s{s}", [*_D, "--mode", m, "--arch", "A", *_I[m], "--n-terrestrial", "1000", "--seed", str(s)])
                for m in ("ddn", "pinn") for s in range(5)]
 
+# K: local feature inputs (1 terrain, 2 local gravity mean, 3 both), n=1000 and all terrestrial data, seeds 0-2
+STAGES["K"] = [(f"K_{m}_n{n}_lf{lf}_s{s}", [*_D, "--mode", m, "--arch", "A", *_I[m], "--n-terrestrial", str(n),
+                                          "--seed", str(s), "--local-feat", str(lf)])
+               for n in (1000, 0) for lf in (1, 2, 3) for m in ("ddn", "pinn") for s in range(3)]
+
 
 def main():
     ap = argparse.ArgumentParser()
