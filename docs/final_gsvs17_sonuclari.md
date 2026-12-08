@@ -4,6 +4,18 @@ Kod: `5ce4c76`. Bilgisayar: Windows, RTX 3050 Ti (cuda), Python 3.12, torch 2.14
 Komut: `python scripts/tune_sweep.py --stage FINAL --workers 1 --device cuda`.
 Ayarlar koşudan önce yalnız doğrulamaya göre sabitlendi. Sonuçlar görüldükten sonra hiçbir ayar değiştirilmedi.
 
+**Önemli:** Bu, GSVS17'ye ilk bakış değildir. 6–7 Aralık geliştirme koşuları da GSVS17'de skorlandı (aşağıdaki tablo). Tezde "GSVS17 yalnız bir kez kullanıldı" yazılmamalı.
+
+## Önceki GSVS17 sonuçları (ζ STD, 3 seed)
+
+| Tarih ve ayar | PINN (cm) | DDN (cm) |
+|---|---|---|
+| 7 Ara sabah: Fourier ağ (C), w_L=1000, lr 3e-4, 0,5° blok, önsel yok (ortalama, 500–4000 nokta) | 3,35 – 3,92 | 8,0 – 11,6 |
+| 7 Ara: düz ağ (A), 1,5° blok, önsel yok | 113 – 119 | 195 – 267 |
+| 7 Ara: düz ağ (A), T önseli ikisinde de (α_T=10), commit 4312bec | 2,97 ± 0,14 | 3,42 ± 0,30 |
+
+İlk satırın kaynağı `sparse_results_24.csv`. Son iki satır proje konuşmasındaki 7 Aralık raporundan alındı, bu koşuda yeniden üretilmedi.
+
 ## GSVS17 sonuçları (ζ, 222 istasyon)
 
 | Model | STD (cm) | Ortalama fark (m) |
