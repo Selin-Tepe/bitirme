@@ -19,7 +19,7 @@ from pinngeoid import conventions as C                      # noqa: E402
 from pinngeoid.ggm import read_gfc                          # noqa: E402
 from pinngeoid.io.dem import coarsen_max                    # noqa: E402
 from pinngeoid.io.gsvs import read_gsvs17                    # noqa: E402
-from pinngeoid.rtm import RtmModel, read_dem_grd              # noqa: E402
+from pinngeoid.rtm import RtmConfig, RtmModel, read_dem_grd   # noqa: E402
 from pinngeoid.io.gravity import read_gravd, read_terrestrial   # noqa: E402
 from pinngeoid.qc import local_outliers                      # noqa: E402
 from pinngeoid.pipeline import load_region                  # noqa: E402
@@ -33,6 +33,10 @@ def main():
     ap.add_argument("--raw", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--out", default=str(ROOT / "data" / "processed"))
     ap.add_argument("--no-rtm", action="store_true", help="skip the RTM removal (REFB only)")
+    ap.add_argument("--field", default=None, help="reuse an existing refb_levels.npz instead of re-synthesising it")
+    ap.add_argument("--rtm-density", type=float, default=2670.0, help="kg/m^3 (choose on gravity data only)")
+    ap.add_argument("--rtm-window", type=float, default=7.5, help="RTM reference surface window [arcmin]")
+    ap.add_argument("--no-atm", action="store_true", help="skip the atmospheric correction of terrestrial gravity")
     a = ap.parse_args()
     rc = load_region(a.region)
     raw, out = Path(a.raw), Path(a.out)
@@ -40,6 +44,27 @@ def main():
     nmax = a.nmax or rc["refb_nmax"]
     t0 = time.time()
 
+    if a.field:
+        field = RefbField.load(a.field)
+        field.save(out / "refb_levels.npz")
+        print(f"[1-2/4] REFB level cache reused from {a.field}")
+    else:
+        field = synthesize_field(rc, raw, nmax, out, t0)
+
+    rtm = None
+    if not a.no_rtm:
+        print("      building RTM model from the DEM")
+        rtm = RtmModel.from_dem(raw / rc["raw_files"]["dem"],
+                                RtmConfig(rho=a.rtm_density, ref_window_arcmin=a.rtm_window))
+    print("[3/4] residual gravity (RTM " + ("applied" if rtm is not None else "NOT applied") + ")")
+    ter = read_terrestrial(raw / rc["raw_files"]["terrestrial"])
+    if not a.no_atm:                      # GRS80 GM includes the atmosphere (IAG formula, H in metres)
+        H = ter["h_ortho"].to_numpy()
+        ter["g_mgal"] = ter["g_mgal"] + 0.874 - 9.9e-5 * H + 3.56e-9 * H ** 2
+    finish(a, rc, raw, out, field, rtm, ter, t0)
+
+
+def synthesize_field(rc, raw, nmax, out, t0):
     print(f"[1/4] reading REFB (nmax={nmax})")
     g = read_gfc(raw / rc["raw_files"]["gfc"], nmax=nmax)
     print(f"      {g.name}: nmax={g.nmax} tide_system={g.tide_system} GM={g.gm:.6e} a={g.radius:.4f}")
@@ -57,13 +82,10 @@ def main():
         print(f"      level {i + 1}/{len(heights)} h={h:.0f} m  ({time.time() - t0:.0f} s)", flush=True)
     field = RefbField(heights, lats, lons, T, dT, g.tide_system)
     field.save(out / "refb_levels.npz")
+    return field
 
-    rtm = None
-    if not a.no_rtm:
-        print("      building RTM model from the DEM")
-        rtm = RtmModel.from_dem(raw / rc["raw_files"]["dem"])
-    print("[3/4] residual gravity (RTM " + ("applied" if rtm is not None else "NOT applied") + ")")
-    ter = read_terrestrial(raw / rc["raw_files"]["terrestrial"])
+
+def finish(a, rc, raw, out, field, rtm, ter, t0):
     air = read_gravd(raw / rc["raw_files"]["airborne"])
     inside = (air["lat"].between(*rc["lat"]) & air["lon"].between(*rc["lon"]))
     print(f"      airborne: dropping {int((~inside).sum())} of {len(air)} records outside the region")
