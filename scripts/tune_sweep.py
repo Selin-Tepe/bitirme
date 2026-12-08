@@ -83,6 +83,9 @@ STAGES["K"] = [(f"K_{m}_n{n}_lf{lf}_s{s}", [*_D, "--mode", m, "--arch", "A", *_I
                                           "--seed", str(s), "--local-feat", str(lf)])
                for n in (1000, 0) for lf in (1, 2, 3) for m in ("ddn", "pinn") for s in range(3)]
 
+# K1: reduced K (CPU-friendly): n=1000, terrain (1) and both (3)
+STAGES["K1"] = [j for j in STAGES["K"] if "_n1000_" in j[0] and ("_lf1_" in j[0] or "_lf3_" in j[0])]
+
 
 def main():
     ap = argparse.ArgumentParser()
