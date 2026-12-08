@@ -74,6 +74,10 @@ STAGES["I"] = [(f"I_{m}_{tag}", [*_D, "--mode", m, "--arch", "A", *_I[m], *extra
                                   ("adapt_lbfgs", ["--adaptive", "1", "--w-t", "1", "--lbfgs-iters", "200"]),
                                   ("wide256", ["--hidden", "256", "--layers", "4"]))]
 
+# J: 5-seed ensemble at n=1000 (weights are saved by --tune, used by scripts/ensemble_val.py)
+STAGES["J"] = [(f"J_{m}_n1000_s{s}", [*_D, "--mode", m, "--arch", "A", *_I[m], "--n-terrestrial", "1000", "--seed", str(s)])
+               for m in ("ddn", "pinn") for s in range(5)]
+
 
 def main():
     ap = argparse.ArgumentParser()
