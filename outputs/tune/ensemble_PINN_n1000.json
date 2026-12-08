@@ -1,0 +1,24 @@
+{
+  "n_members": 5,
+  "members": [
+    "PINN_A_n1000_s0_wl1000_lr0.001_b1.5_J_pinn_n1000_s0_tune_977e340b8b",
+    "PINN_A_n1000_s1_wl1000_lr0.001_b1.5_J_pinn_n1000_s1_tune_a063d8da01",
+    "PINN_A_n1000_s2_wl1000_lr0.001_b1.5_J_pinn_n1000_s2_tune_23e1e091e2",
+    "PINN_A_n1000_s3_wl1000_lr0.001_b1.5_J_pinn_n1000_s3_tune_3b5c99c1f2",
+    "PINN_A_n1000_s4_wl1000_lr0.001_b1.5_J_pinn_n1000_s4_tune_c5d51cd4f5"
+  ],
+  "member_val_gain": [
+    0.14674186406546896,
+    0.1476589619429871,
+    0.165767452945066,
+    0.15419608671737495,
+    0.1684166625462472
+  ],
+  "mean_member_gain": 0.15655620564342884,
+  "std_member_gain": 0.01008178955114827,
+  "ensemble_gain": 0.16211140733770435,
+  "mean_spread_mgal": 0.5234264731407166,
+  "cover_1sigma": 0.11666185388391569,
+  "cover_2sigma": 0.2388102801039561,
+  "note": "gain = 1 - RMS(pred-obs)/RMS(obs) on validation (unscaled; differs slightly from train.py's scaled val_gain only by constant)"
+}
