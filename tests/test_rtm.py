@@ -115,3 +115,13 @@ def test_continuation_plate_does_not_leak_into_potential():
         _, v = m.effects([37.0 + c], [253.0 + c], [950.0], height="orthometric")
         vs.append(v[0])
     assert abs(vs[0]) < 0.5 and abs(vs[1]) < 0.5       # m^2/s^2 (~5 cm); was tens before the fix
+
+
+def test_station_height_never_puts_a_station_inside_the_terrain_model():
+    d = 1.0 / 1200.0
+    z = np.tile(np.linspace(1000.0, 1100.0, 201, dtype=np.float32), (201, 1))     # slopes up towards the east
+    m = RtmModel(z, 37.0, 253.0, d)
+    lat = np.array([37.05, 37.05]); lon = np.array([253.0 + 100.5 * d, 253.0 + 100.5 * d])
+    ground = 1000.0 + 0.5 * 100.5
+    h = m.station_height(lat, lon, np.array([ground - 7.0, ground + 7.0]))
+    assert np.allclose(h, [ground, ground + 7.0], atol=0.01)

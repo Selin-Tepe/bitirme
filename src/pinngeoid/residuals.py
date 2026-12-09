@@ -74,7 +74,8 @@ def terrestrial_residual(field, lat, lon, H, g_mgal, rtm=None):
     obs_anom = np.asarray(g_mgal, float) - gamma_telluroid / C.MGAL
     res = obs_anom - ref_anom
     if rtm is not None:
-        res = res - rtm.gravity(lat, lon, h, kind="anomaly") / C.MGAL
+        # the station stands on the (orthometric) DEM: use its surveyed height, not h_ell minus a constant geoid
+        res = res - rtm.gravity(lat, lon, rtm.station_height(lat, lon, H), kind="anomaly", height="orthometric") / C.MGAL
     return res, h
 
 

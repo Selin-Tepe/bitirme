@@ -234,6 +234,19 @@ class RtmModel:
             return h
         raise ValueError("height must be 'ellipsoidal' or 'orthometric'")
 
+    def station_height(self, lat, lon, H) -> np.ndarray:
+        """Orthometric height at which to evaluate a station standing on the ground: the surveyed H, but never
+        below the DEM (bilinear) at its position, which would bury the station inside the model masses."""
+        t0, r0 = self._arr[0], self._arr[1]
+        x = (np.atleast_1d(np.asarray(lat, float)) - self.lat0) / self.d
+        y = (np.mod(np.atleast_1d(np.asarray(lon, float)), 360.0) - self.lon0) / self.d
+        i = np.clip(np.floor(x).astype(int), 0, t0.shape[0] - 2); j = np.clip(np.floor(y).astype(int), 0, t0.shape[1] - 2)
+        u = np.clip(x - i, 0.0, 1.0); v = np.clip(y - j, 0.0, 1.0)
+        z = lambda a, b: t0[a, b].astype(float) + r0[a, b]
+        ground = ((1 - u) * (1 - v) * z(i, j) + u * (1 - v) * z(i + 1, j)
+                  + (1 - u) * v * z(i, j + 1) + u * v * z(i + 1, j + 1))
+        return np.maximum(np.asarray(H, float), ground)
+
     def effects(self, lat, lon, h, height: str = "ellipsoidal") -> tuple[np.ndarray, np.ndarray]:
         """Return (gz [m s^-2], V [m^2 s^-2]) at the points. lon may be 0..360 or -180..180."""
         lat = np.atleast_1d(np.asarray(lat, float))

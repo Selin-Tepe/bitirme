@@ -97,6 +97,33 @@ STAGES["FINAL_PRIOR"] = [(f"FINALprior_pinn_lf1_s{s}", [*_D, "--mode", "pinn", "
                           "--n-terrestrial", "0", "--seed", str(s), "--local-feat", "1"]) for s in range(3)]
 
 
+# L: corrected data (v3 = station-local RTM correction, rho 2200), with/without fitted terrestrial bias and terrain
+# features; PINN and DDN get the same T prior. Validation only.
+_V3 = ["--processed", str(ROOT / "data" / "processed" / "v3")]
+_L = [*_D, "--arch", "A", "--w-t", "1", "--n-terrestrial", "0", *_V3]
+STAGES["L"] = [(f"L_{m}_lf{lf}_b{b}_s0", [*_L, "--mode", m, "--seed", "0", "--local-feat", str(lf), "--fit-bias", str(b)])
+               for m in ("ddn", "pinn") for lf in (0, 1) for b in (0, 1)]
+
+
+# FINAL_V3: scored on GSVS17. Setting chosen from stage L (validation): terrain features + fitted bias, both modes.
+STAGES["FINAL_V3"] = [(f"FINALv3_{m}_s{s}", [*_L, "--mode", m, "--seed", str(s), "--local-feat", "1", "--fit-bias", "1"])
+                      for m in ("ddn", "pinn") for s in range(3)]
+
+
+# N: reference only to degree 1080, so the gravity data carry real signal. Validation only, 0.5 deg blocks.
+_N = [*_L, "--processed", str(ROOT / "data" / "processed" / "n1080"), "--block-deg", "0.5",
+      "--local-feat", "1", "--fit-bias", "1", "--seed", "0"]
+STAGES["N"] = [(f"N_{m}_{tag}", [*_N, "--mode", m, *extra])
+               for m in ("ddn", "pinn")
+               for tag, extra in (("A", ["--arch", "A"]), ("C05", ["--arch", "C", "--sigma", "0.5"]),
+                                  ("C1", ["--arch", "C", "--sigma", "1"]), ("C2", ["--arch", "C", "--sigma", "2"]))]
+
+
+# FINAL_N: scored on GSVS17. Stage N validation picked the plain MLP (A) for both modes.
+STAGES["FINAL_N"] = [(f"FINALn1080_{m}_s{s}", [*_N, "--mode", m, "--arch", "A", "--seed", str(s)])
+                     for m in ("ddn", "pinn") for s in range(3)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))
