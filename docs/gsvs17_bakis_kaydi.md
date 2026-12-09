@@ -18,4 +18,5 @@ Tezde raporlanacak: GSVS17'de skorlanan her yapılandırma burada tutulur.
 
 | 12 | 9 Ara 12:30 | Tanı (model değil): REFB+RTM (v4) ζ artığının enleme, boylama ve gel-git terimi (3 sin²φ − 1) ile regresyonu | Enlem aralığı yalnız 37,21–37,68°; gel-git terimi eğimi −0,03 ± 0,26 (anlamsız), STD 2,92 → 2,92 | Hiçbir ayar seçilmedi; yalnız gel-git hipotezini sınamak için |
 | 13 | 9 Ara 12:35 | RBF_survey_n1080v2: anket bazında ofsetli harmonik çözüm (43 anket) | 2,83 cm | Gravite çapraz doğrulaması (derinlik 5 km, w_air 10, λ 0,1); ofsetler yalnız gravite verisinden |
+| 14 | 9 Ara 12:40 | RBF_survey_v4: aynısı, 2190 referans (derinlik 35 km, w_air 0,3, λ 30) | 4,48 cm (ofsetsiz 5,46); ağsız REFB+RTM 2,93 | v4 gravite çapraz doğrulaması |
 Not: Yukarıdaki satırlar GSVS17'de skorlanan her yapılandırmadır. Ayrıca `closed_loop` ve `subset_loop` tanıları (scratchpad) ile `tune_pseudo.py` GSVS17 gözlem değerlerini hiç kullanmaz; yalnız istasyon konumları, REFB 2190 − REFB 1080 farkını ve RTM ζ'sını hesaplamak için kullanıldı. Bunlar skor sayılmaz.
