@@ -163,6 +163,10 @@ for _src, _dst in (("FINAL_S1080", "FINAL_E1080"), ("FINAL_A1080", "FINAL_EA1080
     STAGES[_dst] = [(n.replace("FINALs1080", "FINALe1080").replace("FINALa1080", "FINALea1080"),
                      [str(v).replace("n1080v2", "e1080") if str(v).endswith("n1080v2") else v for v in a]) for n, a in STAGES[_src]]
 
+# FINAL_EA: FINAL_E refit on ALL gravity data (no hold-out blocks, fixed steps = the early-stopping steps' order of magnitude)
+STAGES["FINAL_EA"] = [(n.replace("FINALe6c4", "FINALea6c4"), [*a, "--all-data", "--val-every", "3000", "--min-steps", "3000", "--steps", "3000"])
+                      for n, a in STAGES["FINAL_E"]]
+
 
 def main():
     ap = argparse.ArgumentParser()

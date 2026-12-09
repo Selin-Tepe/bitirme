@@ -70,35 +70,38 @@ def load_net(rdir, proc, device):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", default=None)
+    ap.add_argument("--processed", default="v4", help="processed set of the plotted runs (v4 = xGEOID17RefB, e6c4 = EIGEN-6C4)")
+    ap.add_argument("--tag", default="FINALs2190", help="run tag of the plotted PINN/DDN runs")
+    ap.add_argument("--suffix", default="")
     a = ap.parse_args()
     device = pick_device(a.device)
     OUT.mkdir(parents=True, exist_ok=True)
-    proc = ROOT / "data" / "processed" / "v4"
+    proc = ROOT / "data" / "processed" / a.processed
     g = read_gsvs17(ROOT / "data" / "raw" / "GSVS17_FieldData.xlsx")
     lat, lon, h, obs = (g[k].to_numpy(float) for k in ("lat", "lon", "h_ell", "zeta_obs"))
     field = RefbField.load(proc / "refb_levels.npz")
     rz = pd.read_parquet(proc / "gsvs17_rtm_zeta.parquet")["zeta_rtm"].to_numpy()
-    preds = {"REFB+RTM": field.eval(lat, lon, h)[0] / C.normal_gravity_at_height(lat, h) + rz}
-    for label, pat in (("PINN", "PINN_A_nall_s0_*bias2_FINALs2190_pinn_s0*"), ("DDN", "DDN_A_nall_s0_*bias2_FINALs2190_ddn_s0*")):
+    preds = {"REF+RTM": field.eval(lat, lon, h)[0] / C.normal_gravity_at_height(lat, h) + rz}
+    for label, pat in (("PINN", f"PINN_A_nall_s0_*bias2_{a.tag}_pinn_s0*"), ("DDN", f"DDN_A_nall_s0_*bias2_{a.tag}_ddn_s0*")):
         preds[label] = load_net(run_dir(pat), proc, device).zeta(lat, lon, h)
     res = {k: v - obs for k, v in preds.items()}
     res = {k: v - np.nanmean(v) for k, v in res.items()}               # datum offset removed as in the STD metric
     for k, v in res.items():
         print(f"{k}: STD {100 * np.nanstd(v):.2f} cm")
-    cols = {"REFB+RTM": "tab:gray", "PINN": "tab:red", "DDN": "tab:blue"}
+    cols = {"REF+RTM": "tab:gray", "PINN": "tab:red", "DDN": "tab:blue"}
     fig, ax = plt.subplots(2, 1, figsize=(9, 7), gridspec_kw=dict(height_ratios=[2, 1.2]), sharex=False)
     order = np.argsort(lon)
     for k, v in res.items():
         ax[0].plot(lon[order] - 360 * (lon[order] > 180), 100 * v[order], ".-", ms=3, lw=0.7, color=cols[k],
                    label=f"{k} (STD {100 * np.nanstd(v):.2f} cm)")
     ax[0].axhline(0, color="k", lw=0.5); ax[0].set_ylabel("model - GSVS17 observed ζ [cm]"); ax[0].legend(); ax[0].grid(alpha=0.3)
-    ax[0].set_title("GSVS17 residuals along the survey line (2190 reference, seed 0)")
+    ax[0].set_title(f"GSVS17 residuals along the survey line ({a.processed}, {a.tag}, seed 0)")
     sc = ax[1].scatter(lon - 360 * (lon > 180), lat, c=100 * res["PINN"], cmap="RdBu_r", vmin=-8, vmax=8, s=14)
     ax[1].set_xlabel("longitude [deg]"); ax[1].set_ylabel("latitude [deg]"); ax[1].set_title("PINN residual [cm], station map")
-    plt.colorbar(sc, ax=ax[1], label="cm"); fig.tight_layout(); fig.savefig(OUT / "gsvs17_error_map.png", dpi=160); plt.close(fig)
+    plt.colorbar(sc, ax=ax[1], label="cm"); fig.tight_layout(); fig.savefig(OUT / f"gsvs17_error_map{a.suffix}.png", dpi=160); plt.close(fig)
 
     fig, axs = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
-    for axx, tag, title in zip(axs, ("FINALs2190", "FINALs1080"), ("2190 reference", "1080 reference")):
+    for axx, tag, title in zip(axs, (a.tag, "FINALs1080"), (a.tag, "1080 reference (xGEOID17RefB)")):
         for mode, col in (("pinn", "tab:red"), ("ddn", "tab:blue")):
             for s in range(3):
                 d = sorted(RUNS.glob(f"*{tag}_{mode}_s{s}_*"))
@@ -109,7 +112,7 @@ def main():
                 axx.plot(lg["step"], lg["val_misfit"], "--s", ms=3, color=col, alpha=0.6, lw=1, label=f"{mode.upper()} val" if s == 0 else None)
         axx.set_title(title); axx.set_xlabel("step"); axx.grid(alpha=0.3); axx.set_yscale("log"); axx.margins(x=0.1)
     axs[0].set_ylabel("data misfit (1 = zero model); 1080: one check at step 3000"); axs[0].legend()
-    fig.tight_layout(); fig.savefig(OUT / "train_val_curves.png", dpi=160); plt.close(fig)
+    fig.tight_layout(); fig.savefig(OUT / f"train_val_curves{a.suffix}.png", dpi=160); plt.close(fig)
     print("saved", OUT)
 
 

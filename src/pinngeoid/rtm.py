@@ -262,8 +262,12 @@ class RtmModel:
         # LOCATION gets twice the attraction of the reference plate above it, -4 pi G rho (Href - H).
         i = np.clip(np.round((lat - self.lat0) / self.d).astype(int), 0, r0.shape[0] - 1)
         j = np.clip(np.round((lon - self.lon0) / self.d).astype(int), 0, r0.shape[1] - 1)
-        gz = gz - 4.0 * np.pi * G_NEWTON * c.rho * np.maximum(r0[i, j] - hp, 0.0)
-        # No V term: the potential of the continuation plate diverges with radius; neglected ~ 2 pi G rho d^2 (~1 cm).
+        d = np.maximum(r0[i, j] - hp, 0.0)
+        gz = gz - 4.0 * np.pi * G_NEWTON * c.rho * d
+        # Matching potential term: integrating the gravity correction from the station up to the reference surface
+        # (where it vanishes), dV/dh = -gz  =>  dV = -2 pi G rho d^2. It is ~2.6 cm of zeta at d = 500 m and ~6.6 cm at
+        # d = 800 m (deep valleys under a smooth reference surface), so it is NOT negligible at GSVS17 mountain stations.
+        v = v - 2.0 * np.pi * G_NEWTON * c.rho * d * d
         return gz, v
 
     def gravity(self, lat, lon, h_ell, kind: str = "disturbance", height: str = "ellipsoidal") -> np.ndarray:

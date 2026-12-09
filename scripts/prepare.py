@@ -88,6 +88,13 @@ def synthesize_field(rc, raw, nmax, out, t0):
     return field
 
 
+def gsvs17_rtm_zeta(rtm, gs):
+    """RTM height anomaly at the GSVS17 stations: evaluated at the surveyed orthometric height (DEM floor), the same
+    station height convention as the terrestrial gravity (positions and heights only, no observed zeta)."""
+    lat, lon = gs["lat"].to_numpy(), gs["lon"].to_numpy()
+    return rtm.zeta(lat, lon, rtm.station_height(lat, lon, gs["H_ortho"].to_numpy()), height="orthometric")
+
+
 def finish(a, rc, raw, out, field, rtm, ter, t0):
     air = read_gravd(raw / rc["raw_files"]["airborne"])
     inside = (air["lat"].between(*rc["lat"]) & air["lon"].between(*rc["lon"]))
@@ -126,7 +133,7 @@ def finish(a, rc, raw, out, field, rtm, ter, t0):
     np.savez_compressed(out / "dem_ceiling.npz", lat=la, lon=lo, z=zb)
     print(f"      DEM {z.shape} -> {zb.shape}, max terrain {zb.max():.0f} m")
     gs = read_gsvs17(raw / rc["raw_files"]["gsvs17"])                 # stations only: RTM effect to add back at restore
-    zt = rtm.zeta(gs["lat"].to_numpy(), gs["lon"].to_numpy(), gs["h_ell"].to_numpy()) if rtm is not None else np.zeros(len(gs))
+    zt = gsvs17_rtm_zeta(rtm, gs) if rtm is not None else np.zeros(len(gs))
     pd.DataFrame(dict(lat=gs["lat"], lon=gs["lon"], zeta_rtm=zt)).to_parquet(out / "gsvs17_rtm_zeta.parquet", index=False)
     print(f"done in {time.time() - t0:.0f} s -> {out}")
 
