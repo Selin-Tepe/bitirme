@@ -102,10 +102,14 @@ def finish(a, rc, raw, out, field, rtm, ter, t0):
     obs["res"] = obs["res_mgal"] * C.MGAL                      # m/s^2
     obs["rtm"] = "applied" if rtm is not None else "none"
     obs["outlier"] = False
+    sv = np.full(len(obs), -1); sv[:len(ter)] = ter["survey"].to_numpy()          # terrestrial rows come first
+    obs["_sv"] = sv
     for k in obs["kind"].unique():                             # robust spike flags, gravity data only
         m = (obs["kind"] == k).to_numpy()
         obs.loc[m, "outlier"] = local_outliers(obs.loc[m, "lat"], obs.loc[m, "lon"], obs.loc[m, "res_mgal"])
         print(f"      {k:12s} flagged {int(obs.loc[m, 'outlier'].sum())} of {int(m.sum())} as local outliers (kept in the file, excluded from training)")
+    from pinngeoid.surveys import assign_groups
+    obs["grp"] = assign_groups(obs.pop("_sv"), (obs["kind"] == "terrestrial").to_numpy(), obs["outlier"].to_numpy())
     obs.to_parquet(out / "observations.parquet", index=False)
     for k, d in obs.groupby("kind"):
         print(f"      {k:12s} n={len(d):7d}  residual mean {d['res_mgal'].mean():+7.2f}  std {d['res_mgal'].std():6.2f}  "

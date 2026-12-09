@@ -77,6 +77,12 @@ SETS = {
     "4": [(f"PINN_C{s:g}_wl{wl:g}", {**FREE, "fourier_sigma": s, "local_feat": 0, "w_L": wl, "steps": 3000,
                                      "val_every": 3000, "min_steps": 3000})
           for s in (4.0, 8.0, 16.0) for wl in (1.0, 10.0, 100.0) if not (s == 4.0 and wl == 100.0)],
+    # set 5: one terrestrial offset per large gravity survey (fit_bias=2)
+    "5": [("DDN_A_s2", dict(fit_bias=2)),
+          ("PINN_A_s2", dict(fit_bias=2, w_L=1000.0, steps=3000)),
+          ("DDN_C4_s2", {**FREE, "fourier_sigma": 4.0, "local_feat": 0, "fit_bias": 2, "steps": 3000, "val_every": 3000, "min_steps": 3000}),
+          ("PINN_C4_wl100_s2", {**FREE, "fourier_sigma": 4.0, "local_feat": 0, "fit_bias": 2, "w_L": 100.0, "steps": 3000, "val_every": 3000, "min_steps": 3000}),
+          ("PINN_C4_wl10_s2", {**FREE, "fourier_sigma": 4.0, "local_feat": 0, "fit_bias": 2, "w_L": 10.0, "steps": 3000, "val_every": 3000, "min_steps": 3000})],
 }
 
 

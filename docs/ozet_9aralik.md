@@ -21,6 +21,12 @@ Tüm değerler GSVS17 ζ STD, cm, 222 istasyon. Ağlar için 3 seed ortalaması 
 | PINN / DDN, 1080, düz ağ | 5,83 ± 0,02 / 5,87 ± 0,10 |
 | PINN / DDN, 1080, ayarlı (Fourier) | 5,52 ± 0,33 / 7,24 ± 0,82 |
 
+## Sonraki gün eklemeleri (9 Aralık öğleden sonra)
+- **Anket başına ofset:** yer gravitesinde anketlerin ortalama artığı ~1,4 mGal dağılıyor. Harmonik çözümde her büyük ankete (43 anket) ayrı sabit koyunca GSVS17 STD **2,83 cm** (1080 referans; ofsetsiz 3,24). Bu, ağsız 2190 referansın (2,93) altında. 2190 referansta 5,46 → 4,48, ağsız referansı geçmedi.
+- Aynı ofsetler PINN/DDN'e de eklendi (`--fit-bias 2`): 2190'da PINN 3,08 ± 0,01, DDN 3,73 ± 0,29; 1080'de PINN 5,34 ± 0,38, DDN 7,33 ± 0,83. Ağlar bundan yararlanamadı.
+- **Gel-git:** GSVS17 istasyonları enlemde yalnız 37,21–37,68°'de; permanent gel-git terimi bu hatta en çok birkaç mm eğim yaratır ve artıklarda enlem eğilimi yok. 1 cm'lik farkın nedeni bu değil. Formül uygulanmadı.
+- Sonuç: gravite verisini en iyi kullanan yöntem harmonik (nokta kütle) çözüm; PINN, DDN'den tutarlı biçimde iyi (3,08 vs 3,73 ve 5,34 vs 7,33) ama harmonik çözümün gerisinde.
+
 ## Makalelerle karşılaştırma
 - Jiang, Tu ve Li 2026: PINN 2,1; DDN 2,9; CGS 2,0; NGS 2,4; 9 modelin ortalaması 2,6. Bizim PINN'imiz (3,09) onların PINN'inin 1 cm gerisinde. Onlar EIGEN-6C4'ü yalnız 1080 dereceye kadar çıkarıyor ve etiketleri 1081–2190 derece sentetik + RTM ile kuruyor; bizim ağlarımız 1080 referansında öğrenemedi.
 - Wang ve ark. 2021: 14 grup, GSVS17'de 1,2–3,4 cm. PINN 3,09 bu aralığın içinde, ama ağsız REFB+RTM (2,93) da öyle.

@@ -86,3 +86,12 @@ def test_rtm_gets_the_surveyed_orthometric_height_of_terrestrial_stations():
     terrestrial_residual(f, lat, lon, H, np.array([979000.0, 979100.0]), rtm=rtm)
     h_used, kind, height = rtm.last
     assert kind == "anomaly" and height == "orthometric" and np.allclose(h_used, H + 1.0)   # via rtm.station_height
+
+
+def test_survey_groups_number_large_surveys_by_size_and_mark_the_rest():
+    from pinngeoid.surveys import assign_groups
+    sv = np.array([7] * 5 + [3] * 3 + [9] * 1 + [-1] * 2)
+    terr = np.array([True] * 9 + [False] * 2)
+    out = np.zeros(11, bool); out[0] = True                      # an outlier does not count towards survey size
+    g = assign_groups(sv, terr, out, min_points=3)
+    assert list(g) == [0, 0, 0, 0, 0, 1, 1, 1, -1, -2, -2]       # survey 7 keeps 4 points, survey 3 has 3, survey 9 is small

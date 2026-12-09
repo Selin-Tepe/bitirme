@@ -50,7 +50,8 @@ def cell_average(df: pd.DataFrame, cell_deg=0.05):
         return df
     key = [df["kind"].to_numpy(), np.floor(df["lat"].to_numpy() / cell_deg).astype(int),
            np.floor(df["lon"].to_numpy() / cell_deg).astype(int)]
-    g = df.assign(_k0=key[0], _k1=key[1], _k2=key[2]).groupby(["_k0", "_k1", "_k2"], sort=False)
+    by = ["_k0", "_k1", "_k2"] + (["grp"] if "grp" in df.columns else [])       # never mix gravity surveys in one cell
+    g = df.assign(_k0=key[0], _k1=key[1], _k2=key[2]).groupby(by, sort=False)
     cols = [c for c in ("lat", "lon", "h_ell", "res", "res_mgal") if c in df.columns]
     out = g[cols].mean().reset_index()
     out = out.rename(columns={"_k0": "kind"}).drop(columns=["_k1", "_k2"])

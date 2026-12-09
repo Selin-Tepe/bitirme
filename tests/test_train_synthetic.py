@@ -78,3 +78,18 @@ def test_recovers_synthetic_field_and_reports_gap(w_L):
     s_err, _, _ = std_after_mean_removal(pred - truth)
     s_truth, _, _ = std_after_mean_removal(truth)
     assert s_err < 0.3 * s_truth, (s_err, s_truth)           # recovers most of the signal on unseen points
+
+
+def test_per_survey_offsets_are_recovered_separately():
+    # two surveys with different offsets (+3 and -2 mGal) and a negligible field; fit_bias=2 gives one offset per group
+    _, df = _world()
+    t = df["kind"] == "terrestrial"
+    df["grp"] = np.where(t, (df["lon"] > 254.0).astype(int), -2)
+    df["res"] = np.where(t, np.where(df["grp"] == 0, 3e-5, -2e-5), 0.0)
+    tr, va = spatial_block_split(df, 1.0, 0.25, seed=1)
+    cfg = dict(hidden=48, layers=3, steps=2500, batch=512, n_colloc=256, val_every=100, patience=8,
+               lr=3e-3, lr_final=1e-4, w_L=0.0, w_T=1.0, dtype="float64", seed=0, output_scale=10.0, fit_bias=2)
+    torch.set_default_dtype(torch.float64)
+    res, _ = train(tr, va, _region(df), cfg)
+    v = np.asarray(res.bias_vec)
+    assert v[2] - v[1] == pytest.approx(-5e-5, rel=0.2)            # groups 0 and 1 sit at indices 1 and 2

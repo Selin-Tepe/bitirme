@@ -41,7 +41,8 @@ class TrainResult:
     gpu_mem_mb: float = 0.0
     stopped_early: bool = False
     failed: bool = False
-    bias: float = 0.0                       # fitted offset of the terrestrial anomalies [m/s^2] (fit_bias=1)
+    bias: float = 0.0                       # fitted offset of the terrestrial anomalies [m/s^2]; fit_bias=2: mean over surveys
+    bias_vec: list = field(default_factory=list)   # fit_bias=2: offset per group, index = group + 1 (0 = small surveys)
 
 
 def _prep(df, centre, dtype, device):
@@ -51,13 +52,15 @@ def _prep(df, centre, dtype, device):
     r = np.linalg.norm(xyz, axis=1)
     to = lambda a, dt=dtype: torch.as_tensor(np.array(a), dtype=dt, device=device)
     return dict(rel=to(xyz - centre), rhat=to(xyz / r[:, None]), r=to(r), y=to(df["res"].to_numpy()),
-                terr=torch.as_tensor((df["kind"] == "terrestrial").to_numpy(), device=device))
+                terr=torch.as_tensor((df["kind"] == "terrestrial").to_numpy(), device=device),
+                gi=torch.as_tensor(np.clip(df["grp"].to_numpy() + 1, 0, None) if "grp" in df else np.zeros(len(df), int), device=device))
 
 
 def _data_residuals(model, d, idx, offset=0.0):
     t, g, _ = potential_derivatives(model, d["rel"][idx], laplacian=False)
     dist, anom = gravity_terms_rhat(t, g, d["rhat"][idx], d["r"][idx])
-    pred = torch.where(d["terr"][idx], anom + offset, dist)
+    off = offset[d["gi"][idx]] if torch.is_tensor(offset) and offset.ndim else offset     # fit_bias=2: one per survey
+    pred = torch.where(d["terr"][idx], anom + off, dist)
     return pred - d["y"][idx]
 
 
@@ -122,7 +125,8 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
             model.feat_grid.copy_(torch.as_tensor(G))
         model.feat_grid.requires_grad_(False)
     # constant offset of the terrestrial anomalies, in units of the data scale (kept at 0 unless fit_bias)
-    b = torch.zeros((), dtype=dtype, device=device, requires_grad=bool(c.get("fit_bias", 0)))
+    n_off = int(max(tr["gi"].max(), va["gi"].max())) + 1 if c.get("fit_bias", 0) == 2 else 0
+    b = torch.zeros(n_off if n_off else (), dtype=dtype, device=device, requires_grad=bool(c.get("fit_bias", 0)))
     offset = lambda: b * scale
     groups = [dict(params=list(model.parameters()))]
     if c.get("fit_bias", 0):
@@ -134,6 +138,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     lam = {"w_L": float(c["w_L"]), "w_T": float(c["w_T"])}   # effective weights (adaptive weighting updates them)
     h_lo = region["h_lo"]
     res = TrainResult(state={}, cfg=c)
+    best_off = None
     best, bad, colloc, tr_sub = float("inf"), 0, None, None
     if device != "cpu" and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
@@ -205,7 +210,8 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 log(f"step {step}: loss {float(loss.detach()):.4f}  val {v:.4f}")
             if v < best:
                 best, bad, res.best_step = v, 0, step
-                res.bias = float(offset().detach())
+                best_off = offset().detach().clone()
+                res.bias = float(best_off.mean()); res.bias_vec = best_off.reshape(-1).tolist() if best_off.ndim else []
                 res.state = copy.deepcopy({k: t.detach().cpu() for k, t in model.state_dict().items()})
             else:
                 bad += 1
@@ -220,7 +226,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         opt2 = torch.optim.LBFGS(model.parameters(), lr=1.0, max_iter=20, history_size=50, line_search_fn="strong_wolfe")
         def closure():
             opt2.zero_grad()
-            r2 = _data_residuals(model, tr, fix, res.bias) / scale
+            r2 = _data_residuals(model, tr, fix, best_off if best_off is not None else 0.0) / scale
             t2 = tr["terr"][fix]
             l = c["w_g"] * ((r2[t2] ** 2).mean() if t2.any() else 0.0) + c["w_d"] * ((r2[~t2] ** 2).mean() if (~t2).any() else 0.0)
             if use_phys:
@@ -235,7 +241,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
                 opt2.step(closure)
             except Exception:
                 break
-            v = _misfit(model, va, scale, offset=res.bias)
+            v = _misfit(model, va, scale, offset=best_off if best_off is not None else 0.0)
             res.history.append(dict(step=c["steps"] + 20 * (it + 1), val_misfit=v, lbfgs=1))
             if np.isfinite(v) and v < best:
                 best, res.best_step = v, c["steps"] + 20 * (it + 1)
@@ -245,8 +251,9 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
         res.gpu_mem_mb = torch.cuda.max_memory_allocated() / 2 ** 20
     if res.state:
         model.load_state_dict(res.state)
-        res.train_misfit = _misfit(model, tr, scale, offset=res.bias)
-        res.val_misfit = _misfit(model, va, scale, offset=res.bias)
+        _o = best_off if best_off is not None else 0.0
+        res.train_misfit = _misfit(model, tr, scale, offset=_o)
+        res.val_misfit = _misfit(model, va, scale, offset=_o)
         res.gap = res.val_misfit / res.train_misfit
     return res, model
 

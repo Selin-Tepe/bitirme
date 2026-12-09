@@ -141,6 +141,15 @@ STAGES["FINAL_P"] = [(f"FINALp_{m}_s{s}", [*_P, "--mode", m, "--seed", str(s)])
                      for m in ("pinn", "ddn") for s in range(3)]
 
 
+# FINAL_S: one terrestrial offset per large gravity survey (fit_bias=2). 1080: setting of tune_pseudo set 5 (PINN C4, w_L=10,
+# best pseudo-truth and validation); DDN identical with w_L=0. 2190: the FINAL_V4 setting with fit_bias=2.
+_S = [*_P[:_P.index("--w-l")], "--w-l", "10", "--processed", str(ROOT / "data" / "processed" / "n1080v2")]
+_S[_S.index("--fit-bias") + 1] = "2"
+STAGES["FINAL_S1080"] = [(f"FINALs1080_{m}_s{s}", [*_S, "--mode", m, "--seed", str(s)]) for m in ("pinn", "ddn") for s in range(3)]
+STAGES["FINAL_S2190"] = [(n.replace("FINALv4", "FINALs2190"), [*[("2" if (i > 0 and a[i - 1] == "--fit-bias") else v) for i, v in enumerate(a)]])
+                         for n, a in STAGES["FINAL_V4"]]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))
