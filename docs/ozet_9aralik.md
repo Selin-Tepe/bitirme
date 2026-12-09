@@ -27,6 +27,14 @@ Tüm değerler GSVS17 ζ STD, cm, 222 istasyon. Ağlar için 3 seed ortalaması 
 - **Gel-git:** GSVS17 istasyonları enlemde yalnız 37,21–37,68°'de; permanent gel-git terimi bu hatta en çok birkaç mm eğim yaratır ve artıklarda enlem eğilimi yok. 1 cm'lik farkın nedeni bu değil. Formül uygulanmadı.
 - Sonuç: gravite verisini en iyi kullanan yöntem harmonik (nokta kütle) çözüm; PINN, DDN'den tutarlı biçimde iyi (3,08 vs 3,73 ve 5,34 vs 7,33) ama harmonik çözümün gerisinde.
 
+## PINN neden harmonik çözümün gerisinde? (kontrollü deney, GSVS17 ölçümü yok)
+Bilinen cevap: tam referans modelin 1081–2190 derece kısmı. Aynı konumlarda yapay gravite üretildi, her yöntem aynı veriyle eğitildi, sonuç GSVS17 istasyon konumlarında ve bir ızgarada gerçeğe karşı ölçüldü (`scripts/diagnose_pinn.py`, sinyal std 6,85 cm).
+1. **Hold-out boşlukları.** Harmonik çözüm ayarı çapraz doğrulamayla seçip tüm veriyle çözülüyor; ağlar %20 bloğu hiç görmüyor. Aynı çözücü %80 veriyle 6–15 cm hata veriyor, tüm veriyle 1,1 cm. Karşılaştırma bu yüzden adil değildi. Tüm veriyle yeniden eğitince PINN 5,34 → 4,51 cm (3 seed: 4,91 / 4,94 / 3,68), DDN 7,49.
+2. **Ağın kapasitesi/eğitimi.** Gürültüsüz veride ve tüm veriyle bile en iyi PINN ayarı 4,8–5,3 cm hata veriyor (harmonik: 1,1 cm). Daha yüksek Fourier ölçeği, daha geniş ağ, daha uzun eğitim, L-BFGS, farklı öğrenme hızı, T önseli denendi; hiçbiri harmonik düzeye yaklaşmadı. DDN eğitim verisini neredeyse tam uyduruyor (kalan uyumsuzluk 0,03) ama veri olmayan yerde 7,5 cm hata veriyor: Laplace cezası gerekli. PINN'de ise Laplace cezası ile veri terimi çekişiyor ve eğitim uyumsuzluğu 0,3–0,8'de kalıyor.
+3. **Neden:** harmonik çözüm Laplace koşulunu yapısı gereği sağlıyor ve doğrusal en küçük kareler olarak tam çözülüyor; PINN aynı alanı Adam ile ve yumuşak ceza ile arıyor. Birkaç km dalga boylu bir harmonik alan yükseklikle hızla söndüğü için bu eniyileme zor.
+4. **Makalelerle uyum:** Jiang ve ark. 2026'da da PINN, DDN'den iyi (2,1 ve 2,9); biz de aynı yönü görüyoruz (4,51 ve 7,49; 3,08 ve 3,73). Onların ağı CNN+MLP ve etiketleri EIGEN-6C4'ün 1081–2190 derece sentetik değerleriyle yoğunlaştırıyor; bizde bu yok, bu da farkın makul bir kaynağı (ölçülmedi).
+- **Öneri:** tezde harmonik (nokta kütle) çözümü klasik karşılaştırma olarak, PINN'i ise "yumuşak fizik kısıtlı ağ" olarak sun; PINN'in DDN'e üstünlüğü tutarlı ama harmonik çözümü geçmiyor. Sonraki adım: harmonik taban + PINN artığı (hibrit) veya sentetik etiketlerle yoğunlaştırma; ikisi de denenmedi.
+
 ## Makalelerle karşılaştırma
 - Jiang, Tu ve Li 2026: PINN 2,1; DDN 2,9; CGS 2,0; NGS 2,4; 9 modelin ortalaması 2,6. Bizim PINN'imiz (3,09) onların PINN'inin 1 cm gerisinde. Onlar EIGEN-6C4'ü yalnız 1080 dereceye kadar çıkarıyor ve etiketleri 1081–2190 derece sentetik + RTM ile kuruyor; bizim ağlarımız 1080 referansında öğrenemedi.
 - Wang ve ark. 2021: 14 grup, GSVS17'de 1,2–3,4 cm. PINN 3,09 bu aralığın içinde, ama ağsız REFB+RTM (2,93) da öyle.

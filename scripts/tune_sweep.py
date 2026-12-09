@@ -150,6 +150,11 @@ STAGES["FINAL_S2190"] = [(n.replace("FINALv4", "FINALs2190"), [*[("2" if (i > 0 
                          for n, a in STAGES["FINAL_V4"]]
 
 
+# FINAL_A: FINAL_S1080 refit on ALL gravity data (no hold-out blocks), same fixed settings. Deviation from the block hold-out
+# rule, documented: the harmonic solution it is compared with also uses all data after its settings were chosen by CV.
+STAGES["FINAL_A1080"] = [(n.replace("FINALs1080", "FINALa1080"), [*a, "--all-data"]) for n, a in STAGES["FINAL_S1080"]]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))

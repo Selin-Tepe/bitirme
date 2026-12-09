@@ -51,6 +51,8 @@ def main():
     ap.add_argument("--adaptive", type=int, default=None, help="1 = gradient-norm balancing of the Laplace / T-prior weights")
     ap.add_argument("--adapt-scale", type=float, default=None)
     ap.add_argument("--lbfgs-iters", type=int, default=None, help="L-BFGS refinement iterations after Adam (kept only if validation improves)")
+    ap.add_argument("--all-data", action="store_true",
+                    help="refit on ALL gravity data with the settings already chosen on the hold-out: no hold-out, no early stopping (use with --val-every = --steps)")
     ap.add_argument("--tag", default="", help="free label appended to the run name")
     ap.add_argument("--device", default=None)
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
@@ -101,13 +103,13 @@ def main():
     if device == "mps":
         cfg["dtype"] = "float32"                           # MPS has no float64
     from pinngeoid.train import DEFAULTS
-    ident = dict(**({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
+    ident = dict(**({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), **(dict(all_data=True) if a.all_data else {}), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
            + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
            + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
-           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_bias" if a.fit_bias == 1 else f"_bias{a.fit_bias}" if a.fit_bias else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
+           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_bias" if a.fit_bias == 1 else f"_bias{a.fit_bias}" if a.fit_bias else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + ("_alldata" if a.all_data else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
@@ -123,6 +125,8 @@ def main():
     obs_tr, obs_va = spatial_block_split(obs, rc["split"]["block_deg"], rc["split"]["val_frac"], rc["split"]["seed"])
     n_before = int((obs_tr["kind"] == "terrestrial").sum())
     obs_tr = subsample_terrestrial(obs_tr, a.n_terrestrial if a.n_terrestrial else n_before, a.seed)
+    if a.all_data:
+        obs_tr = pd.concat([obs_tr, obs_va], ignore_index=True); obs_va = obs_tr
     obs_tr, obs_va = cell_average(obs_tr, a.cell_deg), cell_average(obs_va, a.cell_deg)
     # leakage audit: min distance (km) train->val and GSVS17 are never in these sets
     from scipy.spatial import cKDTree
