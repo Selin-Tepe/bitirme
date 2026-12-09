@@ -124,6 +124,23 @@ STAGES["FINAL_N"] = [(f"FINALn1080_{m}_s{s}", [*_N, "--mode", m, "--arch", "A", 
                      for m in ("ddn", "pinn") for s in range(3)]
 
 
+# FINAL_V4 / FINAL_N2: same settings as FINAL_V3 / FINAL_N (chosen on validation), data with the corrected
+# terrestrial station height.
+STAGES["FINAL_V4"] = [(n.replace("v3", "v4"), [*a, "--processed", str(ROOT / "data" / "processed" / "v4")])
+                      for n, a in STAGES["FINAL_V3"]]
+STAGES["FINAL_N2"] = [(n.replace("n1080", "n1080v2"), [*a, "--processed", str(ROOT / "data" / "processed" / "n1080v2")])
+                      for n, a in STAGES["FINAL_N"]]
+
+
+# FINAL_P: degree-1080 data, setting chosen on the pseudo-truth of scripts/tune_pseudo.py (set 3/4): Fourier scale 4,
+# airborne weight 10, weak T prior, fixed 3000 steps. PINN and DDN differ ONLY in the Laplace weight.
+_P = ["--arch", "C", "--sigma", "4", "--w-d", "10", "--w-t", "0.01", "--fit-bias", "1", "--local-feat", "0",
+      "--block-deg", "0.5", "--n-terrestrial", "0", "--steps", "3000", "--lr", "1e-3", "--val-every", "3000",
+      "--min-steps", "3000", "--w-l", "100", "--processed", str(ROOT / "data" / "processed" / "n1080v2")]
+STAGES["FINAL_P"] = [(f"FINALp_{m}_s{s}", [*_P, "--mode", m, "--seed", str(s)])
+                     for m in ("pinn", "ddn") for s in range(3)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))

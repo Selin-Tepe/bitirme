@@ -12,3 +12,8 @@ Tezde raporlanacak: GSVS17'de skorlanan her yapılandırma burada tutulur.
 | 6 | 9 Ara 02:15–02:40 | FINAL_V3: düzeltilmiş veri (ρ=2200), arazi girdisi + yersel sapma terimi, T önseli; 3'er seed | PINN 3,14 ± 0,02 (3,13 / 3,16 / 3,12); DDN 3,62 ± 0,40 (3,95 / 3,17 / 3,74) | Yalnız doğrulama (L aşaması) |
 | 7 | 9 Ara 03:00 | RBF_n1080 ve RBF_n720 | 8,69 ve 8,90 | Gravite çapraz doğrulaması |
 | 8 | 9 Ara 03:05–03:19 | FINAL_N: nmax 1080 verisiyle DDN ve PINN, 3'er seed | PINN 5,78 ± 0,10; DDN 5,98 ± 0,27 (ağsız 5,80) | Yalnız doğrulama (N aşaması, 0,5° blok) |
+| 9 | 9 Ara 04:10–04:25 | İstasyon yüksekliği düzeltildikten sonra: REFB+RTM (v4, n1080v2) ve RBF (n1080v2, v4) | REFB+RTM 2,93 ve 5,80; RBF_n1080v2 3,24; RBF_v4 5,46 | RBF: gravite çapraz doğrulaması. RTM yoğunluğu 2400: yer gravitesi artık std |
+| 10 | 9 Ara 04:15–04:58 | FINAL_V4 ve FINAL_N2: düzeltilmiş veriyle DDN ve PINN, 3'er seed | v4: PINN 3,09 ± 0,10 (3,02 / 3,20 / 3,04), DDN 3,73 ± 0,22 (3,49 / 3,77 / 3,92); n1080v2: PINN 5,83 ± 0,02, DDN 5,87 ± 0,10 | Önceki doğrulama seçimleri aynen |
+| 11 | 9 Ara 11:07–11:25 | FINAL_P: nmax 1080 verisi, Fourier ölçeği 4, w_d=10, w_T=0,01, 3000 adım sabit; PINN (w_L=100) ve DDN (w_L=0), 3'er seed | PINN 5,52 ± 0,33 (5,76 / 5,66 / 5,13); DDN 7,24 ± 0,82 (8,10 / 7,14 / 6,49) | GSVS17'siz: tam referans modele (REFB 2190 + RTM) karşı ızgara, `scripts/tune_pseudo.py` |
+
+Not: 4., 5., 9. satırlardaki klasik harmonik çözüm ve 1080 tanıları GSVS17 gözlem değerlerini kullanmaz. GSVS17 istasyonlarının yalnız konumu, REFB 2190 ile 1080 farkını ve RTM ζ'sını hesaplamak için kullanıldı (`closed_loop`, `subset_loop` tanıları).
