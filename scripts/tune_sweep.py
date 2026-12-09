@@ -154,6 +154,10 @@ STAGES["FINAL_S2190"] = [(n.replace("FINALv4", "FINALs2190"), [*[("2" if (i > 0 
 # rule, documented: the harmonic solution it is compared with also uses all data after its settings were chosen by CV.
 STAGES["FINAL_A1080"] = [(n.replace("FINALs1080", "FINALa1080"), [*a, "--all-data"]) for n, a in STAGES["FINAL_S1080"]]
 
+# FINAL_E: FINAL_S2190 settings unchanged, reference model EIGEN-6C4 (data/processed/e6c4) instead of xGEOID17RefB
+STAGES["FINAL_E"] = [(n.replace("FINALs2190", "FINALe6c4"), [str(v).replace(str(Path("v4")), "e6c4") if str(v).endswith(str(Path("processed") / "v4")) else v for v in a])
+                     for n, a in STAGES["FINAL_S2190"]]
+
 
 def main():
     ap = argparse.ArgumentParser()

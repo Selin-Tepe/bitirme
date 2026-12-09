@@ -33,6 +33,7 @@ def main():
     ap.add_argument("--raw", default=str(ROOT / "data" / "raw"))
     ap.add_argument("--out", default=str(ROOT / "data" / "processed"))
     ap.add_argument("--no-rtm", action="store_true", help="skip the RTM removal (REFB only)")
+    ap.add_argument("--gfc", default=None, help="reference model .gfc to use instead of the region's REFB (e.g. EIGEN-6C4)")
     ap.add_argument("--field", default=None, help="reuse an existing refb_levels.npz instead of re-synthesising it")
     ap.add_argument("--rtm-density", type=float, default=2670.0, help="kg/m^3 (choose on gravity data only)")
     ap.add_argument("--rtm-window", type=float, default=7.5, help="RTM reference surface window [arcmin]")
@@ -42,6 +43,8 @@ def main():
     raw, out = Path(a.raw), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     nmax = a.nmax or rc["refb_nmax"]
+    if a.gfc:
+        rc["gfc_override"] = a.gfc
     t0 = time.time()
 
     if a.field:
@@ -66,7 +69,7 @@ def main():
 
 def synthesize_field(rc, raw, nmax, out, t0):
     print(f"[1/4] reading REFB (nmax={nmax})")
-    g = read_gfc(raw / rc["raw_files"]["gfc"], nmax=nmax)
+    g = read_gfc(Path(rc["gfc_override"]) if rc.get("gfc_override") else raw / rc["raw_files"]["gfc"], nmax=nmax)
     print(f"      {g.name}: nmax={g.nmax} tide_system={g.tide_system} GM={g.gm:.6e} a={g.radius:.4f}")
 
     lv = rc["levels"]
