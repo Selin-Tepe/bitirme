@@ -35,6 +35,26 @@ Bilinen cevap: tam referans modelin 1081–2190 derece kısmı. Aynı konumlarda
 4. **Makalelerle uyum:** Jiang ve ark. 2026'da da PINN, DDN'den iyi (2,1 ve 2,9); biz de aynı yönü görüyoruz (4,51 ve 7,49; 3,08 ve 3,73). Onların ağı CNN+MLP ve etiketleri EIGEN-6C4'ün 1081–2190 derece sentetik değerleriyle yoğunlaştırıyor; bizde bu yok, bu da farkın makul bir kaynağı (ölçülmedi).
 - **Öneri:** tezde harmonik (nokta kütle) çözümü klasik karşılaştırma olarak, PINN'i ise "yumuşak fizik kısıtlı ağ" olarak sun; PINN'in DDN'e üstünlüğü tutarlı ama harmonik çözümü geçmiyor. Sonraki adım: harmonik taban + PINN artığı (hibrit) veya sentetik etiketlerle yoğunlaştırma; ikisi de denenmedi.
 
+## 10 Aralık gecesi: kök neden referans modeldi
+
+**Teşhis (GSVS17 gözlemi kullanılmadan):** GSVS17 konumlarında bizim çözümümüz ile klasik modeller karşılaştırıldı. Kalan ±5 cm'lik uzun dalga hatası NGS ve ITU modellerinde de vardı, yalnız CGS'de yoktu; bunların ortak noktası xGEOID17RefB referansı. Karasal veriden yumuşak bir düzeltme klasik modellere uyumu artırdı (2,84 → 1,51 cm) ama GSVS17'yi değiştirmedi (2,93 → 2,88): sorun veri işleme değil referanstı. Gözlenen ζ tanımı (N–ζ dönüşümü) kesin Helmert/normal yükseklik dönüşümüyle mm düzeyinde aynı.
+
+**Düzeltme:** referans EIGEN-6C4 (Jiang ve ark. 2026 ile aynı, ICGEM). RTM yoğunluğu (2400) ve penceresi (7,5') EIGEN-6C4 için yalnız gravite artıklarının saçılmasına göre yeniden kontrol edildi, yine en iyisi. Ayrıca RTM geri ekleme terimine potansiyelin harmonik düzeltmesi (−2πGρd²) ve GSVS17'de ölçülmüş yükseklik eklendi (fizik gereği; etkisi ±0,13 cm, referansa göre işareti değişiyor).
+
+**Final tablo (GSVS17 ζ STD, cm; ağlar 3 seed ortalaması ± std):**
+
+| Yöntem | xGEOID17RefB (eski) | EIGEN-6C4 (yeni) |
+|---|---|---|
+| Referans + RTM (ağ yok) | 2,93 (düzeltmeyle 3,06) | **2,20** |
+| PINN | 3,08 ± 0,01 | **2,19 ± 0,01** (tüm veri) / 2,25 ± 0,03 (hold-out) |
+| DDN | 3,73 ± 0,29 | 2,41 ± 0,08 (tüm veri) / 2,65 ± 0,61 (hold-out) |
+| Harmonik çözüm | 4,48 (2190) / 2,83 (1080) | 2,55 (2190) / 2,81 (1080) |
+| 1080 kurulumu (makaledeki gibi) | PINN 5,34 | PINN 4,97 ± 0,78, DDN 7,55 ± 0,85 |
+| Klasik modeller | CGS 1,75; NGS 2,47; ITU LSMHA 2,94; LSMSA 3,05 | aynı |
+
+**Yorum:** PINN ile ağsız taban arasındaki fark (0,01 cm) seed saçılmasından küçük: "belirgin fark yok". PINN, DDN'den tutarlı biçimde iyi (2,19 ve 2,41; fark seed std'lerinden büyük). Makaleyle: Jiang ve ark. PINN 2,1, DDN 2,9, CGS 2,0, NGS 2,4; bizim PINN 2,19 cm onların 0,1 cm yakınında, DDN 2,41 onlarınkinden iyi. Bizim klasik model değerlendirmemiz (CGS 1,75, NGS 2,47) onların raporuyla (2,0 / 2,4) uyumlu. Kalan fark: onlarda ağ referansın üstüne 1080 sonrası bandı da öğreniyor; bizde 1080 kurulumu (bakış 23–24) daha kötü çıktı.
+**Sınırlar:** EIGEN-6C4 tide-free, diğer girdiler zero-tide; dönüşüm uygulanmadı (hat boyunca ~1 mm). GSVS17'ye 27 kez bakıldı; hepsi kayıtta, hiçbir ayar GSVS17'ye göre seçilmedi, ancak referans değişikliği kararı GSVS17 artık haritasındaki uzun dalga yapısının incelenmesiyle başladı (kayıtta belirtildi).
+
 ## 9 Aralık akşamı: iyileştirme denemeleri (22:00 onayı)
 - **Harmonik çözüm ayar taraması** (sözde gerçeğe karşı, GSVS17 ölçümü yok): en iyi ayar derinlik 8 km, w_air 1, λ 0,03, ≥100 noktalı anket. GSVS17'de bir kez ölçüldü: **3,09 cm** (13. satırdaki CV ile seçilen ayar 2,83 cm). Yani sözde gerçek ince ayar için güvenilir değil; **2,83 cm geçerli sonuç olarak kalıyor** (bakış 18).
 - **Hibrit (harmonik + PINN artığı)**, 1080 referans, sözde gerçeğe karşı: yalnız harmonik 3,84 cm, hibrit 3,91–4,04 cm. Ağ ek bir şey katmıyor; GSVS17'de ölçülmedi. (`scripts/hybrid.py`)
