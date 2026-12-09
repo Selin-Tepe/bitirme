@@ -158,6 +158,11 @@ STAGES["FINAL_A1080"] = [(n.replace("FINALs1080", "FINALa1080"), [*a, "--all-dat
 STAGES["FINAL_E"] = [(n.replace("FINALs2190", "FINALe6c4"), [str(v).replace(str(Path("v4")), "e6c4") if str(v).endswith(str(Path("processed") / "v4")) else v for v in a])
                      for n, a in STAGES["FINAL_S2190"]]
 
+# FINAL_E1080 / FINAL_EA1080: the 1080 settings (FINAL_S1080, FINAL_A1080) unchanged, EIGEN-6C4 to degree 1080 (data/processed/e1080)
+for _src, _dst in (("FINAL_S1080", "FINAL_E1080"), ("FINAL_A1080", "FINAL_EA1080")):
+    STAGES[_dst] = [(n.replace("FINALs1080", "FINALe1080").replace("FINALa1080", "FINALea1080"),
+                     [str(v).replace("n1080v2", "e1080") if str(v).endswith("n1080v2") else v for v in a]) for n, a in STAGES[_src]]
+
 
 def main():
     ap = argparse.ArgumentParser()
