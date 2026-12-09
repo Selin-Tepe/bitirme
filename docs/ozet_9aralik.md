@@ -35,6 +35,11 @@ Bilinen cevap: tam referans modelin 1081–2190 derece kısmı. Aynı konumlarda
 4. **Makalelerle uyum:** Jiang ve ark. 2026'da da PINN, DDN'den iyi (2,1 ve 2,9); biz de aynı yönü görüyoruz (4,51 ve 7,49; 3,08 ve 3,73). Onların ağı CNN+MLP ve etiketleri EIGEN-6C4'ün 1081–2190 derece sentetik değerleriyle yoğunlaştırıyor; bizde bu yok, bu da farkın makul bir kaynağı (ölçülmedi).
 - **Öneri:** tezde harmonik (nokta kütle) çözümü klasik karşılaştırma olarak, PINN'i ise "yumuşak fizik kısıtlı ağ" olarak sun; PINN'in DDN'e üstünlüğü tutarlı ama harmonik çözümü geçmiyor. Sonraki adım: harmonik taban + PINN artığı (hibrit) veya sentetik etiketlerle yoğunlaştırma; ikisi de denenmedi.
 
+## 9 Aralık akşamı: iyileştirme denemeleri (22:00 onayı)
+- **Harmonik çözüm ayar taraması** (sözde gerçeğe karşı, GSVS17 ölçümü yok): en iyi ayar derinlik 8 km, w_air 1, λ 0,03, ≥100 noktalı anket. GSVS17'de bir kez ölçüldü: **3,09 cm** (13. satırdaki CV ile seçilen ayar 2,83 cm). Yani sözde gerçek ince ayar için güvenilir değil; **2,83 cm geçerli sonuç olarak kalıyor** (bakış 18).
+- **Hibrit (harmonik + PINN artığı)**, 1080 referans, sözde gerçeğe karşı: yalnız harmonik 3,84 cm, hibrit 3,91–4,04 cm. Ağ ek bir şey katmıyor; GSVS17'de ölçülmedi. (`scripts/hybrid.py`)
+- **Sonuç:** bu veri ve bu ağ yapısıyla PINN harmonik çözümü geçmiyor; denenmemiş kalan yol sentetik etiketle yoğunlaştırma (makaledeki gibi) ve hard-harmonik ağ yapısı. 2190 referansta en iyi PINN 3,08 cm, REFB+RTM tek başına 2,93 cm: orada ağın ek katkısı yok.
+
 ## Makalelerle karşılaştırma
 - Jiang, Tu ve Li 2026: PINN 2,1; DDN 2,9; CGS 2,0; NGS 2,4; 9 modelin ortalaması 2,6. Bizim PINN'imiz (3,09) onların PINN'inin 1 cm gerisinde. Onlar EIGEN-6C4'ü yalnız 1080 dereceye kadar çıkarıyor ve etiketleri 1081–2190 derece sentetik + RTM ile kuruyor; bizim ağlarımız 1080 referansında öğrenemedi.
 - Wang ve ark. 2021: 14 grup, GSVS17'de 1,2–3,4 cm. PINN 3,09 bu aralığın içinde, ama ağsız REFB+RTM (2,93) da öyle.
