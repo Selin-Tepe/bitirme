@@ -55,6 +55,12 @@ Bilinen cevap: tam referans modelin 1081–2190 derece kısmı. Aynı konumlarda
 **Yorum:** PINN ile ağsız taban arasındaki fark (0,01 cm) seed saçılmasından küçük: "belirgin fark yok". PINN, DDN'den tutarlı biçimde iyi (2,19 ve 2,41; fark seed std'lerinden büyük). Makaleyle: Jiang ve ark. PINN 2,1, DDN 2,9, CGS 2,0, NGS 2,4; bizim PINN 2,19 cm onların 0,1 cm yakınında, DDN 2,41 onlarınkinden iyi. Bizim klasik model değerlendirmemiz (CGS 1,75, NGS 2,47) onların raporuyla (2,0 / 2,4) uyumlu. Kalan fark: onlarda ağ referansın üstüne 1080 sonrası bandı da öğreniyor; bizde 1080 kurulumu (bakış 23–24) daha kötü çıktı.
 **Sınırlar:** EIGEN-6C4 tide-free, diğer girdiler zero-tide; dönüşüm uygulanmadı (hat boyunca ~1 mm). GSVS17'ye 27 kez bakıldı; hepsi kayıtta, hiçbir ayar GSVS17'ye göre seçilmedi, ancak referans değişikliği kararı GSVS17 artık haritasındaki uzun dalga yapısının incelenmesiyle başladı (kayıtta belirtildi).
 
+## 10 Aralık: CGS tarzı klasik zincir denemesi (bakış 28–30)
+- Havadan veriden yumuşak düzeltme (bakış 28): 2,50 cm, kötü.
+- Tam zincir (LSC ile aşağı süreklendirme ve 1' gridleme, uzun dalga EIGEN-6C4, 200–800. derece havadan, kısa dalga karasal + RTM): ağsız Stokes ile 2,18 cm, PINN ile 2,21 ± 0,02 cm. Taban 2,20: **belirgin iyileşme yok**.
+- Aşağı süreklendirmede ters Poisson yinelemesi yerine harmonik kovaryanslı düzlemsel LSC kullanıldı. Karasal hold-out kazancı çok küçüktü (5,06 → 4,94 mGal); havadan verinin bağımsız karasal blok ortalamalarına katkısı da küçük (1,93 → 1,84 mGal).
+- Bu, CGS'nin 1,75 cm'sinin yeniden üretimi değildir: onlarda Helmert yoğuşma ve değiştirilmiş Stokes çekirdeği var. Farkın hangi adımdan geldiği gösterilemedi.
+
 ## 9 Aralık akşamı: iyileştirme denemeleri (22:00 onayı)
 - **Harmonik çözüm ayar taraması** (sözde gerçeğe karşı, GSVS17 ölçümü yok): en iyi ayar derinlik 8 km, w_air 1, λ 0,03, ≥100 noktalı anket. GSVS17'de bir kez ölçüldü: **3,09 cm** (13. satırdaki CV ile seçilen ayar 2,83 cm). Yani sözde gerçek ince ayar için güvenilir değil; **2,83 cm geçerli sonuç olarak kalıyor** (bakış 18).
 - **Hibrit (harmonik + PINN artığı)**, 1080 referans, sözde gerçeğe karşı: yalnız harmonik 3,84 cm, hibrit 3,91–4,04 cm. Ağ ek bir şey katmıyor; GSVS17'de ölçülmedi. (`scripts/hybrid.py`)
