@@ -55,6 +55,21 @@ Bilinen cevap: tam referans modelin 1081–2190 derece kısmı. Aynı konumlarda
 **Yorum:** PINN ile ağsız taban arasındaki fark (0,01 cm) seed saçılmasından küçük: "belirgin fark yok". PINN, DDN'den tutarlı biçimde iyi (2,19 ve 2,41; fark seed std'lerinden büyük). Makaleyle: Jiang ve ark. PINN 2,1, DDN 2,9, CGS 2,0, NGS 2,4; bizim PINN 2,19 cm onların 0,1 cm yakınında, DDN 2,41 onlarınkinden iyi. Bizim klasik model değerlendirmemiz (CGS 1,75, NGS 2,47) onların raporuyla (2,0 / 2,4) uyumlu. Kalan fark: onlarda ağ referansın üstüne 1080 sonrası bandı da öğreniyor; bizde 1080 kurulumu (bakış 23–24) daha kötü çıktı.
 **Sınırlar:** EIGEN-6C4 tide-free, diğer girdiler zero-tide; dönüşüm uygulanmadı (hat boyunca ~1 mm). GSVS17'ye 27 kez bakıldı; hepsi kayıtta, hiçbir ayar GSVS17'ye göre seçilmedi, ancak referans değişikliği kararı GSVS17 artık haritasındaki uzun dalga yapısının incelenmesiyle başladı (kayıtta belirtildi).
 
+## 10 Aralık: klasik makine öğrenmesi yöntemleri (bakış 31–36)
+EIGEN-6C4 + RTM ağsız tabanının (2,20 cm) üstüne artık düzeltmesi, GSVS17 ζ STD (cm):
+
+| Yöntem | Gravite artığı (PINN/DDN ile aynı veri) | GPS/nivelman artığı (geometrik veri, ayrı sınıf) |
+|---|---|---|
+| Gradient boosting | 2,12 | 1,97 |
+| SVR | 2,71 | 3,20 |
+| GPR | 3,57 | 4,11 |
+| PINN (3 seed, tüm veri) | 2,19 ± 0,01 | yok |
+| DDN (3 seed, tüm veri) | 2,41 ± 0,08 | yok |
+
+- Her iki yolda da eğitim verisindeki blok çapraz doğrulamanın en iyisi gradient boosting'di; GSVS17 sonucu da bununla uyumlu. Tabloda altı sonucun hepsi verilmeli, yalnız en iyisi seçilmemeli.
+- Gravite yolunda boosting 2,12: tabandan farkı 0,08 cm, CV kazancı ~%1. Belirgin bir üstünlük sayılmamalı.
+- GPS/nivelman yolundaki 1,97, ölçülen geometrik veriden öğrenir; saf gravimetrik modellerle (CGS 1,75, PINN) aynı kategoride değildir. 194 noktadan öğrenilen bir düzeltme yüzeyidir.
+
 ## 10 Aralık: CGS tarzı klasik zincir denemesi (bakış 28–30)
 - Havadan veriden yumuşak düzeltme (bakış 28): 2,50 cm, kötü.
 - Tam zincir (LSC ile aşağı süreklendirme ve 1' gridleme, uzun dalga EIGEN-6C4, 200–800. derece havadan, kısa dalga karasal + RTM): ağsız Stokes ile 2,18 cm, PINN ile 2,21 ± 0,02 cm. Taban 2,20: **belirgin iyileşme yok**.
