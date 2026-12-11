@@ -1,0 +1,38 @@
+=== tide systems / ellipsoids (from ISG headers) ===
+ITU_LSMSA    tide=zero-tide  ellipsoid=GRS80
+ITU_LSMHA    tide=zero-tide  ellipsoid=GRS80
+CGS_FFTDB    tide=tide-free  ellipsoid=GRS80
+NGS_SHAWG    tide=zero-tide  ellipsoid=GRS80
+
+=== GSVS17: geoid (G grids) | common points: 222 of 222 ===
+ITU_LSMSA_G      STD   3.52 cm   mean  +0.0292 m   n=222
+ITU_LSMHA_G      STD   3.31 cm   mean  +0.0354 m   n=222
+CGS_FFTDB_G      STD   1.97 cm   mean  +0.8506 m   n=222
+NGS_SHAWG_G      STD   2.72 cm   mean  +0.8581 m   n=222
+
+=== GSVS17: zeta (Q grids) | common points: 222 of 222 ===
+ITU_LSMSA_Q      STD   3.05 cm   mean  +0.0419 m   n=222
+ITU_LSMHA_Q      STD   2.94 cm   mean  +0.0480 m   n=222
+CGS_FFTDB_Q      STD   1.75 cm   mean  +0.8677 m   n=222
+NGS_SHAWG_Q      STD   2.47 cm   mean  +0.8714 m   n=222
+
+=== GPS/levelling marks: geoid (G grids) | common points: 194 of 509 ===
+ITU_LSMSA_G      STD   6.15 cm   mean  +0.0084 m   n=194
+ITU_LSMHA_G      STD   6.11 cm   mean  +0.0114 m   n=194
+CGS_FFTDB_G      STD   4.89 cm   mean  +0.8388 m   n=194
+NGS_SHAWG_G      STD   5.15 cm   mean  +0.8445 m   n=194
+
+=== check of N - zeta separation at GSVS17 (formula vs model-implied G - Q) ===
+ITU_LSMSA    slope(model-implied vs formula) = +1.022  rms diff = 2.60 cm  (n=222)
+ITU_LSMHA    slope(model-implied vs formula) = +1.022  rms diff = 2.60 cm  (n=222)
+CGS_FFTDB    slope(model-implied vs formula) = +1.028  rms diff = 1.80 cm  (n=222)
+NGS_SHAWG    slope(model-implied vs formula) = +1.021  rms diff = 1.40 cm  (n=222)
+slope ~ +1: sign and size of the formula are right; ~ -1: flip SEP_SIGN in io/gsvs.py
+
+=== model-to-model STD of (Q_i - Q_j) at GSVS17 common points, cm (mean removed) ===
+ITU_LSMSA      0.00   0.39   3.11   1.32
+ITU_LSMHA      0.39   0.00   3.02   1.30
+CGS_FFTDB      3.11   3.02   0.00   2.47
+NGS_SHAWG      1.32   1.30   2.47   0.00
+columns in the same order: ITU_LSMSA, ITU_LSMHA, CGS_FFTDB, NGS_SHAWG
+A tide-free model (e.g. CGS) against zero-tide ones shows up here as a few-cm tilt.

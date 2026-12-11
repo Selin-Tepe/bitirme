@@ -40,3 +40,20 @@ def subsample_terrestrial(df: pd.DataFrame, n, seed):
         return df.reset_index(drop=True)
     pick = np.random.default_rng(seed).choice(len(ter), size=n, replace=False)
     return pd.concat([ter.iloc[np.sort(pick)], air], ignore_index=True)
+
+
+def cell_average(df: pd.DataFrame, cell_deg=0.05):
+    """Average points of the same kind inside regular cells (standard gridding step: removes the very
+    short-wavelength noise that dominates the residual gravity and that no model can generalise).
+    cell_deg must divide the split block size so cells never straddle train/validation blocks (0.05 | 0.5)."""
+    if not cell_deg:
+        return df
+    key = [df["kind"].to_numpy(), np.floor(df["lat"].to_numpy() / cell_deg).astype(int),
+           np.floor(df["lon"].to_numpy() / cell_deg).astype(int)]
+    by = ["_k0", "_k1", "_k2"] + (["grp"] if "grp" in df.columns else [])       # never mix gravity surveys in one cell
+    g = df.assign(_k0=key[0], _k1=key[1], _k2=key[2]).groupby(by, sort=False)
+    cols = [c for c in ("lat", "lon", "h_ell", "res", "res_mgal") if c in df.columns]
+    out = g[cols].mean().reset_index()
+    out = out.rename(columns={"_k0": "kind"}).drop(columns=["_k1", "_k2"])
+    out["n_avg"] = g.size().to_numpy()
+    return out

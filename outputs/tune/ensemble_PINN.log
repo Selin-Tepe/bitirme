@@ -1,0 +1,17 @@
+{
+  "n_members": 5,
+  "member_val_gain": [
+    0.14674186406546896,
+    0.1476589619429871,
+    0.165767452945066,
+    0.15419608671737495,
+    0.1684166625462472
+  ],
+  "mean_member_gain": 0.15655620564342884,
+  "std_member_gain": 0.01008178955114827,
+  "ensemble_gain": 0.16211140733770435,
+  "mean_spread_mgal": 0.5234264731407166,
+  "cover_1sigma": 0.11666185388391569,
+  "cover_2sigma": 0.2388102801039561,
+  "note": "gain = 1 - RMS(pred-obs)/RMS(obs) on validation (unscaled; differs slightly from train.py's scaled val_gain only by constant)"
+}

@@ -1,0 +1,74 @@
+diff --git a/scripts/train.py b/scripts/train.py
+index d2cfdeb..4d57e1b 100644
+--- a/scripts/train.py
++++ b/scripts/train.py
+@@ -43,6 +43,9 @@ def main():
+     ap.add_argument("--alpha-t", type=float, default=None, help="a-priori scale of T in m^2/s^2 (default 3 = gamma*0.3 m)")
+     ap.add_argument("--sigma-out", type=float, default=None, help="output_scale of the potential (m^2/s^2)")
+     ap.add_argument("--fourier-features", type=int, default=None)
++    for flag, typ in (("--weight-decay", float), ("--hidden", int), ("--layers", int),
++                      ("--val-every", int), ("--min-steps", int), ("--patience", int)):
++        ap.add_argument(flag, type=typ, default=None)
+     ap.add_argument("--tag", default="", help="free label appended to the run name")
+     ap.add_argument("--device", default=None)
+     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
+@@ -80,6 +83,9 @@ def main():
+         cfg["output_scale"] = a.sigma_out
+     if a.fourier_features is not None:
+         cfg["fourier_features"] = a.fourier_features
++    for k in ("weight_decay", "hidden", "layers", "val_every", "min_steps", "patience"):
++        if getattr(a, k) is not None:
++            cfg[k] = getattr(a, k)
+     if a.block_deg is not None:
+         rc["split"]["block_deg"] = a.block_deg
+     if a.tune and a.out == str(ROOT / "outputs"):
+diff --git a/scripts/tune_sweep.py b/scripts/tune_sweep.py
+index f21c334..475e65b 100644
+--- a/scripts/tune_sweep.py
++++ b/scripts/tune_sweep.py
+@@ -41,6 +41,20 @@ STAGES = {
+           ("A_lr1e3_wl1", ["--arch", "A", "--steps", "6000", "--lr", "1e-3", "--w-l", "1"])],
+ }
+ 
++# D: fair DDN-vs-PINN grid at n=1000. Same options for both modes; selection on validation only.
++_D = ["--n-terrestrial", "1000", "--steps", "6000", "--lr", "1e-3", "--val-every", "20",
++      "--min-steps", "2000", "--patience", "50"]
++STAGES["D"] = [(f"{m}_{arch}_{tag}", [*_D, "--mode", m, "--arch", arch, *extra])
++               for m in ("ddn", "pinn") for arch in ("A", "C")
++               for tag, extra in (("plain", []), ("wT1", ["--w-t", "1"]), ("wd1", ["--weight-decay", "1"]),
++                                  ("wd10", ["--weight-decay", "10"]), ("small", ["--hidden", "32", "--layers", "3"]),
++                                  ("lr1e4", ["--lr", "1e-4"]))]
++
++# E: sparse-data comparison, best config per mode from stage D (validation), seeds 0-2.
++STAGES["E"] = [(f"E_{m}_n{n}_s{s}", [*_D, "--mode", m, "--arch", "A", *extra, "--n-terrestrial", str(n), "--seed", str(s)])
++               for n in (500, 1000, 2000, 4000) for s in (0, 1, 2)
++               for m, extra in (("ddn", ["--w-t", "1"]), ("pinn", []))]
++
+ 
+ def main():
+     ap = argparse.ArgumentParser()
+diff --git a/src/pinngeoid/train.py b/src/pinngeoid/train.py
+index b51b34e..652a01b 100644
+--- a/src/pinngeoid/train.py
++++ b/src/pinngeoid/train.py
+@@ -23,7 +23,8 @@ DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fou
+                 alpha_L=1e-8,               # 1/s^2 (10 Eotvos): scale of the Laplacian residual
+                 lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
+                 n_colloc=2048, resample_every=200, val_every=100, patience=12,
+-                dtype="float32", seed=0, min_steps=3000)
++                dtype="float32", seed=0, min_steps=3000,
++                weight_decay=0.0)             # decay towards the INITIAL weights, i.e. towards T = 0
+ 
+ 
+ @dataclass
+@@ -127,6 +128,10 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
+         opt.zero_grad(set_to_none=True); loss.backward()
+         torch.nn.utils.clip_grad_norm_(model.parameters(), 10.0)
+         opt.step(); sched.step()
++        if c["weight_decay"] > 0:                            # plain decay to 0 would pull T towards -net0, not 0
++            with torch.no_grad():
++                for p, p0 in zip(model.net.parameters(), model.net0.parameters()):
++                    p.lerp_(p0, sched.get_last_lr()[0] * c["weight_decay"])
+         if step % c["val_every"] == 0 or step == c["steps"]:
+             v = _misfit(model, va, scale)
+             if tr_sub is None:

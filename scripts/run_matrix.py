@@ -1,8 +1,8 @@
 """Run the experiment matrix sequentially (one GPU). Finished runs are skipped by train.py.
 
     python scripts/run_matrix.py --family arch      # PINN/DDN, architectures A and C, all data, seed 0
-    python scripts/run_matrix.py --family sparse --arch A   # 500/1000/2000/4000 x 3 seeds x PINN/DDN
-    python scripts/run_matrix.py --family sparse --arch A --dry-run
+    python scripts/run_matrix.py --family sparse   # 500/1000/2000/4000 x 3 seeds x PINN/DDN
+    python scripts/run_matrix.py --family sparse --dry-run
 """
 import argparse
 import subprocess
@@ -29,8 +29,10 @@ def jobs(family, arch, sigma):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--family", choices=["arch", "sparse"], required=True)
-    ap.add_argument("--arch", choices=["A", "C"], default="A")
+    ap.add_argument("--arch", choices=["A", "C"], default="C")
     ap.add_argument("--sigma", type=float, default=2.0)
+    ap.add_argument("--lr", type=float, default=3e-4, help="chosen on validation misfit, not GSVS17")
+    ap.add_argument("--w-l", type=float, default=1000.0, help="PINN Laplace weight, chosen on validation misfit")
     ap.add_argument("--steps", type=int, default=None)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -41,6 +43,9 @@ def main():
                "--n-terrestrial", str(j["n"]), "--seed", str(j["seed"])]
         if j["sigma"] is not None and j["arch"] == "C":
             cmd += ["--sigma", str(j["sigma"])]
+        cmd += ["--lr", str(a.lr)]
+        if j["mode"] == "pinn":
+            cmd += ["--w-l", str(a.w_l)]
         if a.steps:
             cmd += ["--steps", str(a.steps)]
         print(" ".join(cmd))
