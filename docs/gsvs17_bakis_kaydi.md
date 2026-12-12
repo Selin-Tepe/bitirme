@@ -40,3 +40,5 @@ Tezde raporlanacak: GSVS17'de skorlanan her yapılandırma burada tutulur.
 Not: Yukarıdaki satırlar GSVS17'de skorlanan her yapılandırmadır. Ayrıca `closed_loop` ve `subset_loop` tanıları (scratchpad) ile `tune_pseudo.py` GSVS17 gözlem değerlerini hiç kullanmaz; yalnız istasyon konumları, REFB 2190 − REFB 1080 farkını ve RTM ζ'sını hesaplamak için kullanıldı. Bunlar skor sayılmaz.
 
 Not (9 Ara akşam): `scripts/make_figures.py` daha önce ölçülmüş modellerin (REFB+RTM, PINN s0, DDN s0, 2190 referans) GSVS17 artıklarını hata haritası için yeniden çizer. Yeni model veya ayar seçimi yoktur; STD'ler 2,92 / 3,07 / 3,94 cm, kayıttaki değerlerle tutarlıdır, yeni bakış sayılmaz.
+
+Not (12 Ara, plan): `FINAL_SPARSE`, `FINAL_WL`, `FINAL_EA_SEEDS` (scripts/tune_sweep.py) FINAL_E ayarlarıyla, ayar değiştirmeden koşulacak (63 GSVS17 bakışı). Sonuçlar gelince tek satırla bu tabloya eklenecek. Rehber: `docs/kaggle_rehberi.md`.
