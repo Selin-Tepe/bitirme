@@ -74,6 +74,32 @@ def main():
               "- Ağsız taban (EIGEN-6C4 + RTM): 2,20 cm (kayıttan, tek sayı)"]
     else:
         L.append("(FINAL_EA / FINAL_EA_SEEDS sonucu bulunamadı)")
+    # (4) spatial leave-out
+    b = r["model"].str.extract(r"FINALblk(\d+)_(pinn|ddn)_s(\d+)")
+    bk = r[b[0].notna()].assign(band=b[0].astype(float), mode_=b[1], seed_=b[2].astype(float))
+    L += ["", "## 4. Mekânsal blok dışarıda bırakma (banttaki TÜM gravite verisi çıkarıldı; GSVS17 istasyonları bant içi/dışı ayrı)", ""]
+    if len(bk) and "std_in_cm" in bk:
+        L += ["| bant (boylam) | n istasyon | ağsız (REFB+RTM) içi | PINN içi | DDN içi | PINN dışı | DDN dışı | seed |", "|---|---|---|---|---|---|---|---|"]
+        for band, g in bk.groupby("band"):
+            P, D = g[g.mode_ == "pinn"], g[g.mode_ == "ddn"]
+            L.append(f"| {int(band)}–{int(band) + 1} | {int(g['n_in'].iloc[0])} | {fmt(g['base_in_cm'].mean())} | {fmt(P['std_in_cm'].mean())} ± {fmt(P['std_in_cm'].std())} | "
+                     f"{fmt(D['std_in_cm'].mean())} ± {fmt(D['std_in_cm'].std())} | {fmt(P['std_out_cm'].mean())} | {fmt(D['std_out_cm'].mean())} | {len(P)} |")
+        L.append("\nOkuma: bant içi STD, ağsız tabana yakınsa model dışarıda bırakılan bölgede 'tabana düşüyor' demektir (kötü değil); tabandan kötüyse veri olmayan yerde ağ bozuyor.")
+    else:
+        L.append("(FINAL_BLOCK sonucu bulunamadı)")
+
+    # (5) label densification pilot
+    y = r["model"].str.extract(r"FINALsyn(\d+)_(pinn|ddn)_s(\d+)")
+    sy = r[y[0].notna()].assign(sp=y[0].astype(float), mode_=y[1], seed_=y[2].astype(float))
+    L += ["", "## 5. Yön 2 pilotu: sentetik etiketle yoğunlaştırma (referans 1080 derece; etiket aralığı arcmin)", "",
+          "Karşılaştırma (etiketsiz, kayıttan): PINN 4,97 ± 0,78, DDN 7,55 ± 0,85, harmonik 2,81; 2190 referans tabanı 2,20.", ""]
+    if len(sy):
+        L += ["| etiket aralığı | PINN | DDN | seed |", "|---|---|---|---|"]
+        for sp, g in sy.groupby("sp"):
+            P, D = g[g.mode_ == "pinn"]["std_cm"], g[g.mode_ == "ddn"]["std_cm"]
+            L.append(f"| {int(sp)}' | {fmt(P.mean())} ± {fmt(P.std())} | {fmt(D.mean())} ± {fmt(D.std())} | {len(P)} |")
+    else:
+        L.append("(FINAL_SYN sonucu bulunamadı)")
     L += ["", "Not: Her satır GSVS17'de bir bakıştır; `docs/gsvs17_bakis_kaydi.md`'ye 'ayarsız matris, ayarlar FINAL_E ile aynı' diye tek satırla eklenir."]
     Path(a.out).write_text("\n".join(L) + "\n", encoding="utf-8")
     print("\n".join(L))

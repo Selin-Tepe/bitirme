@@ -196,6 +196,22 @@ STAGES["FINAL_EA_SEEDS"] = [(f"FINALea6c4_{m}_s{s}", [*_fe(m, 0, s), "--all-data
                             for s in range(3, 10) for m in ("pinn", "ddn")]
 
 
+# FINAL_BLOCK: spatial leave-out (extensibility): ALL gravity data inside a 1-degree longitude band is removed before
+# training; GSVS17 stations inside vs outside the band are scored separately. Bands cover the line (lon 252.1-255.2).
+STAGES["FINAL_BLOCK"] = [(f"FINALblk{lo:g}_{m}_s{s}", _fe(m, 0, s, "--exclude-lon", str(lo), str(hi)))
+                         for lo, hi in ((252.0, 253.0), (253.0, 254.0), (254.0, 255.3)) for s in range(3) for m in ("pinn", "ddn")]
+
+# FINAL_SYN: Direction-2 pilot, label densification (as in Jiang et al. 2026). Reference only to degree 1080 (e1080); synthetic
+# disturbance labels = EIGEN-6C4 (1081-2190) on a jittered grid are added by scripts/make_synth_labels.py (data/processed/e1080_synXX).
+# Settings are FINAL_EA1080's, unchanged. Compare with FINAL_EA1080 (no labels: PINN 4.97, DDN 7.55, harmonic 2.81, 1080+RTM base).
+def _syn(args, tag):
+    return [str(v).replace("e1080", f"e1080_syn{tag}") if str(v).endswith("e1080") else v for v in args]
+
+
+STAGES["FINAL_SYN"] = [(n.replace("FINALea1080", f"FINALsyn{sp}"), _syn(a, sp))
+                       for sp in (10, 5, 3) for n, a in STAGES["FINAL_EA1080"]]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))

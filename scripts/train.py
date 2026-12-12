@@ -53,6 +53,9 @@ def main():
     ap.add_argument("--lbfgs-iters", type=int, default=None, help="L-BFGS refinement iterations after Adam (kept only if validation improves)")
     ap.add_argument("--all-data", action="store_true",
                     help="refit on ALL gravity data with the settings already chosen on the hold-out: no hold-out, no early stopping (use with --val-every = --steps)")
+    ap.add_argument("--exclude-lon", type=float, nargs=2, default=None, metavar=("LO", "HI"),
+                    help="spatial leave-out test: drop ALL gravity data with lon in [LO, HI] (0..360) before the split; GSVS17 stations inside "
+                         "the band are then scored separately (std_in_cm / std_out_cm / base_in_cm). Extensibility check, not a tuning knob")
     ap.add_argument("--tag", default="", help="free label appended to the run name")
     ap.add_argument("--device", default=None)
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
@@ -103,7 +106,7 @@ def main():
     if device == "mps":
         cfg["dtype"] = "float32"                           # MPS has no float64
     from pinngeoid.train import DEFAULTS
-    ident = dict(**({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), **(dict(all_data=True) if a.all_data else {}), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
+    ident = dict(**(dict(exclude_lon=list(a.exclude_lon)) if a.exclude_lon else {}), **({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), **(dict(all_data=True) if a.all_data else {}), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
@@ -119,6 +122,11 @@ def main():
 
     proc = Path(a.processed)
     obs = pd.read_parquet(proc / "observations.parquet")
+    if a.exclude_lon:
+        lo_, hi_ = a.exclude_lon
+        inb = (np.mod(obs["lon"].to_numpy(), 360.0) >= lo_) & (np.mod(obs["lon"].to_numpy(), 360.0) <= hi_)
+        print(f"leave-out band lon [{lo_}, {hi_}]: dropping {int(inb.sum())} of {len(obs)} gravity rows")
+        obs = obs[~inb].reset_index(drop=True)
     if "outlier" in obs:
         print(f"excluding {int(obs['outlier'].sum())} flagged outliers")
         obs = obs[~obs["outlier"]].reset_index(drop=True)
@@ -167,7 +175,28 @@ def main():
                             rtm_zeta=TabulatedZeta(rz["lat"], rz["lon"], rz["zeta_rtm"]))
         m = evaluate(pred, gsvs, "GSVS17", "zeta")        # the one and only look at GSVS17
         m["slope_rms_mm_per_km"] = str(m["slope_rms_mm_per_km"])
+        if a.exclude_lon:                                   # same predictor, same single GSVS17 pass: just split the stations
+            from pinngeoid import conventions as C
+            lo_, hi_ = a.exclude_lon
+            lon_g = np.mod(gsvs["lon"].to_numpy(float), 360.0)
+            inb = (lon_g >= lo_) & (lon_g <= hi_)
+            la_, h_, ze_ = (gsvs[k].to_numpy(float) for k in ("lat", "h_ell", "zeta_obs"))
+            base = field.eval(la_, gsvs["lon"].to_numpy(float), h_)[0] / C.normal_gravity_at_height(la_, h_) + rz["zeta_rtm"].to_numpy()
+            mod = np.asarray(pred.zeta(la_, gsvs["lon"].to_numpy(float), h_), float)
+            sd = lambda d: float(np.nanstd(d - np.nanmean(d)))
+            row.update(excl_lo=lo_, excl_hi=hi_, n_in=int(inb.sum()), std_in_cm=100 * sd((mod - ze_)[inb]),
+                       std_out_cm=100 * sd((mod - ze_)[~inb]), base_in_cm=100 * sd((base - ze_)[inb]), base_out_cm=100 * sd((base - ze_)[~inb]))
+            print(f"{name}: leave-out band: GSVS17 inside {row['std_in_cm']:.2f} cm (n={row['n_in']}; REFB+RTM {row['base_in_cm']:.2f}), outside {row['std_out_cm']:.2f} cm")
         row.update(m)
+        try:                                                # per-station scores, for calibration / error maps (no new GSVS17 pass)
+            from pinngeoid import conventions as C
+            la_, lo_g, h_ = (gsvs[k].to_numpy(float) for k in ("lat", "lon", "h_ell"))
+            pd.DataFrame(dict(lat=la_, lon=lo_g, zeta_obs=gsvs["zeta_obs"].to_numpy(float),
+                              zeta_pred=np.asarray(pred.zeta(la_, lo_g, h_), float),
+                              zeta_base=field.eval(la_, lo_g, h_)[0] / C.normal_gravity_at_height(la_, h_) + rz["zeta_rtm"].to_numpy())
+                         ).to_csv(rdir / "gsvs17_stations.csv", index=False)
+        except Exception as e:                              # never lose a finished run over a side file
+            print(f"gsvs17_stations.csv not written: {e!r}")
         torch.save(res.state, rdir / "model.pt")
         print(f"{name}: GSVS17 zeta STD {100 * m['std_m']:.2f} cm (n={m['n']}) | train/val misfit "
               f"{res.train_misfit:.3f}/{res.val_misfit:.3f} gap {res.gap:.2f} | {res.wall_s:.0f} s")
