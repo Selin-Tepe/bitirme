@@ -39,6 +39,8 @@ def main():
         import json
         print(f"{a.results} unreadable ({e!r}); rebuilding from runs/*/metrics.json")
         r = pd.DataFrame([json.load(open(f)) for f in sorted(Path(a.results).parent.glob("runs/*/metrics.json"))])
+    if "std_cm" not in r or r["std_cm"].isna().all():            # train.py stores std_m [m]
+        r["std_cm"] = 100 * r["std_m"]
     r = r[(r["status"] == "ok") & r["std_cm"].notna()].copy()
     if "tune" in r:
         r = r[~r["tune"].fillna(False).astype(bool)]
