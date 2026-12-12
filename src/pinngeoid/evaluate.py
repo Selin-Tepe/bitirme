@@ -64,12 +64,31 @@ def evaluate(pred, validation: pd.DataFrame, cluster: str, quantity: str = "zeta
 
 
 def append_results(path, rows):
-    """Append rows (list of dicts) to a parquet file; existing rows are kept."""
+    """Append rows (list of dicts) to a parquet file; existing rows are kept.
+
+    Safe for parallel workers (tune_sweep --workers 2): the read-modify-write is serialised by a file lock and the file is
+    replaced atomically, so a concurrent reader/writer can never see a half-written parquet."""
+    import os
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     new = pd.DataFrame(rows)
     new["commit"] = git_commit()
-    if path.exists():
-        new = pd.concat([pd.read_parquet(path), new], ignore_index=True)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    new.to_parquet(path, index=False)
+    lock = open(str(path) + ".lock", "w")
+    try:
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except ImportError:                                  # Windows: single worker assumed
+            pass
+        if path.exists():
+            try:
+                new = pd.concat([pd.read_parquet(path), new], ignore_index=True)
+            except Exception as e:                           # damaged file: keep it aside, rebuild later from runs/*/metrics.json
+                path.replace(path.with_suffix(".damaged.parquet"))
+                print(f"results.parquet unreadable ({e!r}); moved aside")
+        tmp = path.with_suffix(".tmp.parquet")
+        new.to_parquet(tmp, index=False)
+        os.replace(tmp, path)
+    finally:
+        lock.close()
     return new

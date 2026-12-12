@@ -33,7 +33,12 @@ def main():
     ap.add_argument("--results", default=str(ROOT / "outputs" / "results.parquet"))
     ap.add_argument("--out", default=str(ROOT / "outputs" / "matrix_summary.md"))
     a = ap.parse_args()
-    r = pd.read_parquet(a.results)
+    try:
+        r = pd.read_parquet(a.results)
+    except Exception as e:                                   # damaged parquet: rebuild from the per-run metrics.json files
+        import json
+        print(f"{a.results} unreadable ({e!r}); rebuilding from runs/*/metrics.json")
+        r = pd.DataFrame([json.load(open(f)) for f in sorted(Path(a.results).parent.glob("runs/*/metrics.json"))])
     r = r[(r["status"] == "ok") & r["std_cm"].notna()].copy()
     if "tune" in r:
         r = r[~r["tune"].fillna(False).astype(bool)]
