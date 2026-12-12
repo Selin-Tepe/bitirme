@@ -1,0 +1,38 @@
+{
+  "cfg": {
+    "hidden": 128,
+    "layers": 4,
+    "activation": "tanh",
+    "fourier_sigma": null,
+    "fourier_features": 64,
+    "output_scale": 10.0,
+    "w_g": 1.0,
+    "w_d": 1.0,
+    "w_L": 1000.0,
+    "w_T": 0.0,
+    "alpha_T": 3.0,
+    "alpha_L": 1e-08,
+    "lr": 0.001,
+    "lr_final": 1e-05,
+    "steps": 6000,
+    "batch": 4096,
+    "n_colloc": 2048,
+    "resample_every": 200,
+    "val_every": 20,
+    "patience": 50,
+    "dtype": "float32",
+    "seed": 1,
+    "min_steps": 2000,
+    "weight_decay": 0.0
+  },
+  "cell_deg": 0.05,
+  "mode": "pinn",
+  "arch": "A",
+  "n_terrestrial": 1000,
+  "split": {
+    "block_deg": 1.5,
+    "val_frac": 0.2,
+    "seed": 0
+  },
+  "region": "colorado"
+}

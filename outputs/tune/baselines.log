@@ -1,0 +1,16 @@
+GPR length_km, length_h_km, noise: (80, 1.0, 1.0) grid size 36
+500 0 {'GPR': np.float64(22.04), 'RF': np.float64(16.92), 'HGB': np.float64(17.51)}
+500 1 {'GPR': np.float64(22.13), 'RF': np.float64(10.58), 'HGB': np.float64(10.38)}
+500 2 {'GPR': np.float64(21.3), 'RF': np.float64(16.6), 'HGB': np.float64(17.29)}
+1000 0 {'GPR': np.float64(18.99), 'RF': np.float64(9.32), 'HGB': np.float64(9.04)}
+1000 1 {'GPR': np.float64(21.35), 'RF': np.float64(12.9), 'HGB': np.float64(8.36)}
+1000 2 {'GPR': np.float64(22.91), 'RF': np.float64(18.21), 'HGB': np.float64(18.27)}
+2000 0 {'GPR': np.float64(23.31), 'RF': np.float64(14.42), 'HGB': np.float64(15.05)}
+2000 1 {'GPR': np.float64(21.39), 'RF': np.float64(10.83), 'HGB': np.float64(8.71)}
+2000 2 {'GPR': np.float64(22.93), 'RF': np.float64(17.78), 'HGB': np.float64(17.18)}
+4000 0 {'GPR': np.float64(24.01), 'RF': np.float64(20.54), 'HGB': np.float64(20.58)}
+4000 1 {'GPR': np.float64(21.72), 'RF': np.float64(13.6), 'HGB': np.float64(9.75)}
+4000 2 {'GPR': np.float64(22.81), 'RF': np.float64(18.14), 'HGB': np.float64(14.98)}
+0 0 {'GPR': np.float64(26.4), 'RF': np.float64(18.74), 'HGB': np.float64(13.43)}
+0 1 {'GPR': np.float64(26.4), 'RF': np.float64(18.69), 'HGB': np.float64(15.02)}
+0 2 {'GPR': np.float64(26.4), 'RF': np.float64(18.16), 'HGB': np.float64(13.97)}

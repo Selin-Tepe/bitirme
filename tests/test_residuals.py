@@ -50,8 +50,12 @@ def test_field_roundtrip(tmp_path):
 
 class _FakeRtm:
     """Constant effects: anomaly 2 mGal, disturbance 3 mGal, zeta 1 cm."""
-    def gravity(self, lat, lon, h, kind="disturbance"):
+    def gravity(self, lat, lon, h, kind="disturbance", height="ellipsoidal"):
+        self.last = (np.array(h), kind, height)
         return np.full(np.shape(h), (2.0 if kind == "anomaly" else 3.0) * C.MGAL)
+
+    def station_height(self, lat, lon, H):
+        return np.asarray(H, float) + 1.0
 
     def zeta(self, lat, lon, h):
         return np.full(np.shape(h), 0.01)
@@ -71,3 +75,23 @@ def test_rtm_is_subtracted_from_residuals_and_restored():
     assert np.allclose(a0 - a1, 3.0)
     assert np.allclose(rtm_zeta_restore(_FakeRtm(), lat, lon, H), 0.01)
     assert np.allclose(rtm_zeta_restore(None, lat, lon, H), 0.0)
+
+
+def test_rtm_gets_the_surveyed_orthometric_height_of_terrestrial_stations():
+    """A station stands ON the DEM, which is orthometric. Converting h_ell back with a constant geoid height put
+    stations metres inside or above the terrain and gave a position-dependent bias of the terrestrial residuals."""
+    g, f = _field()
+    lat = np.array([37.0, 38.0]); lon = np.array([253.0, 254.0]); H = np.array([2000.0, 2500.0])
+    rtm = _FakeRtm()
+    terrestrial_residual(f, lat, lon, H, np.array([979000.0, 979100.0]), rtm=rtm)
+    h_used, kind, height = rtm.last
+    assert kind == "anomaly" and height == "orthometric" and np.allclose(h_used, H + 1.0)   # via rtm.station_height
+
+
+def test_survey_groups_number_large_surveys_by_size_and_mark_the_rest():
+    from pinngeoid.surveys import assign_groups
+    sv = np.array([7] * 5 + [3] * 3 + [9] * 1 + [-1] * 2)
+    terr = np.array([True] * 9 + [False] * 2)
+    out = np.zeros(11, bool); out[0] = True                      # an outlier does not count towards survey size
+    g = assign_groups(sv, terr, out, min_points=3)
+    assert list(g) == [0, 0, 0, 0, 0, 1, 1, 1, -1, -2, -2]       # survey 7 keeps 4 points, survey 3 has 3, survey 9 is small

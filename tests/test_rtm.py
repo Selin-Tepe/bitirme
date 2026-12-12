@@ -87,3 +87,41 @@ def test_point_below_flat_reference_surface_gets_continuation_correction():
     assert gz[0] == pytest.approx(expected, rel=0.03)
     gz_above, _ = m.effects([37.0 + c], [253.0 + c], [1050.0], height="orthometric")
     assert gz_above[0] == pytest.approx(0.0, abs=1e-9)
+
+
+def test_distant_higher_reference_surface_adds_no_continuation_correction():
+    """The continuation correction belongs to the reference mass ABOVE THE STATION (Forsberg 1984). With no
+    residual terrain and the station on its own reference surface, higher ground far away must add nothing."""
+    n = 20 * 40 + 1
+    m = RtmModel(np.full((n, n), 1000.0, dtype=np.float32), 37.0, 253.0, 1 / 1200.0,
+                 RtmConfig(ref_window_arcmin=5.0, r_near_m=1000, r_mid_m=4000, r_far_m=12000))
+    t0, r0, t1, r1, t2, r2 = (a.copy() for a in m._arr)
+    for ref, per_node in ((r0, 1), (r1, 5), (r2, 20)):          # plateau at 3000 m east of node column 500 (~7 km away)
+        ref[:, 500 // per_node:] = 3000.0
+    m._arr = (t0, r0, t1, r1, t2, r2)
+    c = 400 / 1200.0
+    gz, _ = m.effects([37.0 + c], [253.0 + c], [1000.0], height="orthometric")
+    assert gz[0] == pytest.approx(0.0, abs=1e-7)                # 0.01 mGal
+
+
+def test_continuation_plate_does_not_leak_into_potential():
+    """Regression: the continuation correction must not add the (radius-dependent, metre-scale) plate potential."""
+    n = 20 * 40 + 1
+    z = np.full((n, n), 1000.0, dtype=np.float32)
+    c = 400 / 1200.0
+    vs = []
+    for rf in (6000, 10000):
+        m = RtmModel(z, 37.0, 253.0, 1 / 1200.0, RtmConfig(ref_window_arcmin=5.0, r_near_m=1000, r_mid_m=4000, r_far_m=rf))
+        _, v = m.effects([37.0 + c], [253.0 + c], [950.0], height="orthometric")
+        vs.append(v[0])
+    assert abs(vs[0]) < 0.5 and abs(vs[1]) < 0.5       # m^2/s^2 (~5 cm); was tens before the fix
+
+
+def test_station_height_never_puts_a_station_inside_the_terrain_model():
+    d = 1.0 / 1200.0
+    z = np.tile(np.linspace(1000.0, 1100.0, 201, dtype=np.float32), (201, 1))     # slopes up towards the east
+    m = RtmModel(z, 37.0, 253.0, d)
+    lat = np.array([37.05, 37.05]); lon = np.array([253.0 + 100.5 * d, 253.0 + 100.5 * d])
+    ground = 1000.0 + 0.5 * 100.5
+    h = m.station_height(lat, lon, np.array([ground - 7.0, ground + 7.0]))
+    assert np.allclose(h, [ground, ground + 7.0], atol=0.01)
