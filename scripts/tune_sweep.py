@@ -212,6 +212,17 @@ STAGES["FINAL_SYN"] = [(n.replace("FINALea1080", f"FINALsyn{sp}"), _syn(a, sp))
                        for sp in (10, 5, 3) for n, a in STAGES["FINAL_EA1080"]]
 
 
+# ---- Direction 3: GPS/levelling zeta rows in training (scripts/make_gpsbm_obs.py -> <processed>/gpsbm_obs.parquet) ----------
+# Pre-registered: w_z = 1, sigma_z = 3 cm, marks within 5 km of a GSVS17 station removed (positions only). Sensitivity runs are
+# reported as sensitivity, never used to pick the setting. PINN and DDN get the same rows.
+_GPS = ["--gpsbm", "--w-z", "1", "--sigma-z", "0.03"]
+STAGES["FINAL_GPS"] = [(f"FINALgps_{m}_s{s}", _fe(m, 0, s, *_GPS)) for s in range(5) for m in ("pinn", "ddn")]
+STAGES["FINAL_GPS_A"] = [(f"FINALgpsa_{m}_s{s}", [*_fe(m, 0, s, *_GPS), "--all-data", "--val-every", "3000", "--min-steps", "3000", "--steps", "3000"])
+                         for s in range(5) for m in ("pinn", "ddn")]
+STAGES["FINAL_GPS_SENS"] = [(f"FINALgpssens_pinn_sz{sz}_s{s}", _fe("pinn", 0, s, "--gpsbm", "--w-z", "1", "--sigma-z", sz))
+                            for sz in ("0.015", "0.06") for s in range(3)]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", required=True, choices=sorted(STAGES))

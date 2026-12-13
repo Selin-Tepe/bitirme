@@ -24,6 +24,7 @@ DEFAULTS = dict(hidden=128, layers=4, activation="tanh", fourier_sigma=None, fou
                 lr=1e-3, lr_final=1e-5, steps=6000, batch=4096,
                 n_colloc=2048, resample_every=200, val_every=100, patience=12,
                 dtype="float32", seed=0, min_steps=3000,
+                w_z=0.0, sigma_z=0.03,        # GPS/levelling zeta rows (kind "gpsbm"): weight and noise [m]; off unless rows exist
                 weight_decay=0.0)             # decay towards the INITIAL weights, i.e. towards T = 0
 
 
@@ -51,7 +52,11 @@ def _prep(df, centre, dtype, device):
     xyz = np.column_stack([x, y, z])
     r = np.linalg.norm(xyz, axis=1)
     to = lambda a, dt=dtype: torch.as_tensor(np.array(a), dtype=dt, device=device)
-    return dict(rel=to(xyz - centre), rhat=to(xyz / r[:, None]), r=to(r), y=to(df["res"].to_numpy()),
+    zeta = (df["kind"] == "gpsbm").to_numpy()
+    gam = np.where(zeta, __import__("pinngeoid.conventions", fromlist=["x"]).normal_gravity_at_height(df["lat"].to_numpy(), df["h_ell"].to_numpy()), 1.0)
+    y_ = df["res"].to_numpy() * np.where(zeta, gam, 1.0)          # gpsbm rows: zeta residual [m] -> potential [m^2/s^2]
+    return dict(rel=to(xyz - centre), rhat=to(xyz / r[:, None]), r=to(r), y=to(y_), zeta=torch.as_tensor(zeta, device=device),
+                gam=to(gam),
                 terr=torch.as_tensor((df["kind"] == "terrestrial").to_numpy(), device=device),
                 gi=torch.as_tensor(np.clip(df["grp"].to_numpy() + 1, 0, None) if "grp" in df else np.zeros(len(df), int), device=device))
 
@@ -61,6 +66,12 @@ def _data_residuals(model, d, idx, offset=0.0):
     dist, anom = gravity_terms_rhat(t, g, d["rhat"][idx], d["r"][idx])
     off = offset[d["gi"][idx]] if torch.is_tensor(offset) and offset.ndim else offset     # fit_bias=2: one per survey
     pred = torch.where(d["terr"][idx], anom + off, dist)
+    if "zoff" in d:                                         # GPS/levelling zeta rows: T [m^2/s^2] plus one fitted datum offset
+        z = d["zeta"][idx]
+        pred = torch.where(z, t.reshape(-1) + d["zoff"], pred)
+        # row weight: scale / (sigma_z * gamma), so that after the caller's  / scale  the residual is (T - y) / (sigma_z * gamma)
+        w = torch.where(z, d["zw"] / d["gam"][idx], torch.ones_like(pred))
+        return (pred - d["y"][idx]) * w
     return pred - d["y"][idx]
 
 
@@ -109,7 +120,17 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     torch.manual_seed(c["seed"]); rng = np.random.default_rng(c["seed"])
     centre = np.asarray(region["centre"], float)
     tr, va = _prep(obs_train, centre, dtype, device), _prep(obs_val, centre, dtype, device)
-    scale = float(obs_train["res"].std())                    # fixed data scale alpha_g, from training data only
+    has_z = bool((obs_train["kind"] == "gpsbm").any())
+    scale = float(obs_train.loc[obs_train["kind"] != "gpsbm", "res"].std())      # fixed data scale alpha_g, from gravity training data only
+    zb = None
+    if has_z:
+        if c.get("lbfgs_iters", 0):
+            raise ValueError("lbfgs_iters is not supported together with GPS/levelling (gpsbm) rows")
+        zscale = c["sigma_z"] * 9.8
+        zb = torch.zeros((), dtype=dtype, device=device, requires_grad=True)   # one datum offset of the zeta rows, in units of sigma_z*gamma
+        for d_ in (tr, va):
+            d_["zw"] = torch.as_tensor(scale / c["sigma_z"], dtype=dtype, device=device)
+            d_["zoff"] = zb * zscale
     fkw = {}
     if c.get("local_feat", 0):
         G, box, lat_hi = build_features(obs_train, region, int(c["local_feat"]), region.get("dem"))
@@ -131,6 +152,8 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
     groups = [dict(params=list(model.parameters()))]
     if c.get("fit_bias", 0):
         groups.append(dict(params=[b], lr=10 * c["lr"]))           # one scalar: Adam moves ~lr per step, so go faster
+    if zb is not None:
+        groups.append(dict(params=[zb], lr=10 * c["lr"]))
     opt = torch.optim.AdamW(groups, lr=c["lr"], weight_decay=0.0)
     gamma = (c["lr_final"] / c["lr"]) ** (1.0 / max(1, c["steps"]))
     sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma)
@@ -156,11 +179,16 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
 
     for step in range(1, c["steps"] + 1):
         idx = torch.randint(0, n_tr, (min(c["batch"], n_tr),), device=device)
+        if zb is not None:
+            tr["zoff"] = va["zoff"] = zb * zscale
         r_ = _data_residuals(model, tr, idx, offset()) / scale
         is_t = tr["terr"][idx]
+        is_z = tr["zeta"][idx] if zb is not None else torch.zeros_like(is_t)
+        is_d = ~is_t & ~is_z
         loss_g = (r_[is_t] ** 2).mean() if is_t.any() else r_.new_zeros(())
-        loss_d = (r_[~is_t] ** 2).mean() if (~is_t).any() else r_.new_zeros(())
-        loss = c["w_g"] * loss_g + c["w_d"] * loss_d
+        loss_d = (r_[is_d] ** 2).mean() if is_d.any() else r_.new_zeros(())
+        loss_z = (r_[is_z] ** 2).mean() if is_z.any() else r_.new_zeros(())
+        loss = c["w_g"] * loss_g + c["w_d"] * loss_d + c["w_z"] * loss_z
         loss_L = r_.new_zeros(()); loss_T = r_.new_zeros(())
         if use_phys:
             if colloc is None or step % c["resample_every"] == 1:
@@ -202,7 +230,7 @@ def train(obs_train, obs_val, region, cfg=None, device="cpu", log=None):
             if tr_sub is None:
                 _g = torch.Generator().manual_seed(0)
                 _i = torch.randperm(n_tr, generator=_g)[:20000].to(device)
-                tr_sub = {k: t[_i] for k, t in tr.items()}
+                tr_sub = {k: (t[_i] if t.ndim else t) for k, t in tr.items()}
             v_tr = _misfit(model, tr_sub, scale, offset=offset().detach())
             res.history.append(dict(step=step, loss=float(loss.detach()), loss_g=float(loss_g.detach()),
                                     loss_d=float(loss_d.detach()), loss_L=float(loss_L.detach()), val_misfit=v, train_misfit=v_tr, lr=sched.get_last_lr()[0]))

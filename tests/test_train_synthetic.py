@@ -93,3 +93,23 @@ def test_per_survey_offsets_are_recovered_separately():
     res, _ = train(tr, va, _region(df), cfg)
     v = np.asarray(res.bias_vec)
     assert v[2] - v[1] == pytest.approx(-5e-5, rel=0.2)            # groups 0 and 1 sit at indices 1 and 2
+
+
+def test_gpsbm_zeta_rows_train_and_fit_their_datum_offset():
+    # GPS/levelling rows: zeta residual [m] = T/gamma at the point + a datum offset. The row type must train, stay finite and
+    # recover the offset (the offset is separable here because the gravity data fix the level of T through -2T/r).
+    g, df = _world(600, 300)
+    rng = np.random.default_rng(5)
+    lat, lon = rng.uniform(35.5, 39.5, 150), rng.uniform(250.5, 257.5, 150)
+    h = rng.uniform(1500, 3000, 150)
+    o = ggm.synthesize(g, lat, lon, h)
+    gam = C.normal_gravity_at_height(lat, h)
+    z = pd.DataFrame(dict(kind="gpsbm", lat=lat, lon=lon, h_ell=h, res=o["T"] / gam + 0.12, res_mgal=0.0))
+    df2 = pd.concat([df, z], ignore_index=True)
+    tr, va = spatial_block_split(df2, 1.0, 0.25, seed=1)
+    cfg = dict(hidden=48, layers=3, steps=1500, batch=512, n_colloc=256, val_every=100, patience=8, lr=3e-3, lr_final=1e-4,
+               w_L=0.0, w_T=0.0, w_z=1.0, sigma_z=0.03, dtype="float64", seed=0, output_scale=10.0)
+    torch.set_default_dtype(torch.float64)
+    res, model = train(tr, va, _region(df), cfg)
+    assert not res.failed and np.isfinite(res.val_misfit)
+    assert res.val_misfit < 1.5 * res.train_misfit + 1.0

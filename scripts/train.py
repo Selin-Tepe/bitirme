@@ -56,6 +56,9 @@ def main():
     ap.add_argument("--exclude-lon", type=float, nargs=2, default=None, metavar=("LO", "HI"),
                     help="spatial leave-out test: drop ALL gravity data with lon in [LO, HI] (0..360) before the split; GSVS17 stations inside "
                          "the band are then scored separately (std_in_cm / std_out_cm / base_in_cm). Extensibility check, not a tuning knob")
+    ap.add_argument("--gpsbm", action="store_true", help="add the GPS/levelling zeta rows of <processed>/gpsbm_obs.parquet (scripts/make_gpsbm_obs.py) to the training data")
+    ap.add_argument("--w-z", type=float, default=1.0, help="weight of the GPS/levelling zeta term (with --gpsbm)")
+    ap.add_argument("--sigma-z", type=float, default=0.03, help="noise of a GPS/levelling zeta residual [m] (with --gpsbm)")
     ap.add_argument("--tag", default="", help="free label appended to the run name")
     ap.add_argument("--device", default=None)
     ap.add_argument("--processed", default=str(ROOT / "data" / "processed"))
@@ -99,6 +102,8 @@ def main():
     for k in ("adaptive", "adapt_scale", "lbfgs_iters", "local_feat", "fit_bias"):
         if getattr(a, k) is not None:
             cfg[k] = getattr(a, k)
+    if a.gpsbm:
+        cfg["w_z"], cfg["sigma_z"] = a.w_z, a.sigma_z
     if a.block_deg is not None:
         rc["split"]["block_deg"] = a.block_deg
     if a.tune and a.out == str(ROOT / "outputs"):
@@ -106,13 +111,13 @@ def main():
     if device == "mps":
         cfg["dtype"] = "float32"                           # MPS has no float64
     from pinngeoid.train import DEFAULTS
-    ident = dict(**(dict(exclude_lon=list(a.exclude_lon)) if a.exclude_lon else {}), **({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), **(dict(all_data=True) if a.all_data else {}), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
+    ident = dict(**(dict(gpsbm=[a.w_z, a.sigma_z]) if a.gpsbm else {}), **(dict(exclude_lon=list(a.exclude_lon)) if a.exclude_lon else {}), **({} if Path(a.processed).name == "processed" else dict(processed=Path(a.processed).name)), **(dict(all_data=True) if a.all_data else {}), cfg={**DEFAULTS, **cfg}, cell_deg=a.cell_deg, mode=a.mode, arch=a.arch, n_terrestrial=a.n_terrestrial, split=rc["split"],
                  region=rc["name"])
     rid = run_id(ident)
     name = f"{a.mode.upper()}_{a.arch}_n{a.n_terrestrial or 'all'}_s{a.seed}" + (f"_wl{cfg['w_L']:g}" if a.mode == "pinn" and cfg["w_L"] != 1.0 else "") + (f"_lr{a.lr:g}" if a.lr else "") \
            + (f"_b{rc['split']['block_deg']:g}" if a.block_deg else "") + (f"_wd{cfg['w_d']:g}" if a.w_d is not None else "") \
            + (f"_so{a.sigma_out:g}" if a.sigma_out is not None else "") + (f"_nf{a.fourier_features}" if a.fourier_features else "") \
-           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_bias" if a.fit_bias == 1 else f"_bias{a.fit_bias}" if a.fit_bias else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + ("_alldata" if a.all_data else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
+           + (f"_wT{a.w_t:g}" if a.w_t else "") + (f"_lf{a.local_feat}" if a.local_feat else "") + ("_bias" if a.fit_bias == 1 else f"_bias{a.fit_bias}" if a.fit_bias else "") + ("_adapt" if a.adaptive else "") + (f"_lbfgs{a.lbfgs_iters}" if a.lbfgs_iters else "") + ("_alldata" if a.all_data else "") + (f"_gz{a.w_z:g}" if a.gpsbm else "") + (f"_{a.tag}" if a.tag else "") + ("_tune" if a.tune else "")
     rdir = Path(a.out) / "runs" / f"{name}_{rid}"
     if (rdir / "metrics.json").exists():
         print(f"{name}: already done ({rdir}), skipping")
@@ -122,6 +127,11 @@ def main():
 
     proc = Path(a.processed)
     obs = pd.read_parquet(proc / "observations.parquet")
+    if a.gpsbm:
+        zr = pd.read_parquet(proc / "gpsbm_obs.parquet")
+        obs = pd.concat([obs, zr.reindex(columns=obs.columns)], ignore_index=True)
+        obs["outlier"] = obs["outlier"].fillna(False).astype(bool)
+        print(f"GPS/levelling rows added: {len(zr)} (w_z {a.w_z}, sigma_z {a.sigma_z} m)")
     if a.exclude_lon:
         lo_, hi_ = a.exclude_lon
         inb = (np.mod(obs["lon"].to_numpy(), 360.0) >= lo_) & (np.mod(obs["lon"].to_numpy(), 360.0) <= hi_)
